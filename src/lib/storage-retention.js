@@ -124,6 +124,22 @@ export function compactBrowserState(state, {
   return compacted;
 }
 
+const TAB_ACTIVITY_KEY = /^tab_(\d+)$/;
+
+/**
+ * The new-tab page keeps per-tab activity under `tab_<id>` and removes a key
+ * only when it sees the tab close, so closes while no new-tab page is open,
+ * and every browser restart (tab ids are per-session), leave the key behind.
+ * Returns the keys whose tab is no longer open.
+ */
+export function staleTabActivityKeys(keys, liveTabIds) {
+  const live = new Set(liveTabIds);
+  return (Array.isArray(keys) ? keys : []).filter(key => {
+    const match = TAB_ACTIVITY_KEY.exec(String(key));
+    return match !== null && !live.has(Number(match[1]));
+  });
+}
+
 export function storageByteLength(value) {
   const encoded = JSON.stringify(value ?? null);
   if (typeof TextEncoder === "function") return new TextEncoder().encode(encoded).byteLength;

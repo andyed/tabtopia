@@ -35,6 +35,7 @@ import {
     compactHeroImageRecord,
     compactHeroImageStore,
     isStorageQuotaError,
+    staleTabActivityKeys,
     mergeHeroImageStore,
     storageByteLength
 } from "./lib/storage-retention.js";
@@ -1909,6 +1910,8 @@ chrome.windows.onCreated.addListener(async (window) => {
 chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
     refreshHomeRecommendationFocus();
     markOmniboxSnapshotDirty();
+    // The new-tab page writes this key but only removes it while it is open.
+    chrome.storage.local.remove(`tab_${tabId}`).catch(() => {});
     console.log("Tab being removed:", {
         tabId,
         removeInfo,
@@ -4266,12 +4269,32 @@ async function repairStoragePressure() {
         await chrome.storage.local.set(updates);
     }
 
+    // Without the live-tab list every key would look stale, so skip the prune
+    // rather than wipe activity for tabs that are still open.
+    let prunedTabKeys = 0;
+    if (liveTabIds) {
+        try {
+            const staleKeys = staleTabActivityKeys(await storageKeys(), liveTabIds);
+            if (staleKeys.length > 0) await chrome.storage.local.remove(staleKeys);
+            prunedTabKeys = staleKeys.length;
+        } catch (error) {
+            console.warn("[Storage] stale tab-activity prune failed", error);
+        }
+    }
+
     const bytesAfter = await storageBytesInUse();
     const stateBytes = compactedState ? storageByteLength(compactedState) : 0;
     console.info(
         `[Storage] Startup retention ${bytesBefore} → ${bytesAfter} bytes; `
-        + `${stateBytes} browserState bytes, ${Object.keys(compactedHeroes).length} hero pages`
+        + `${stateBytes} browserState bytes, ${Object.keys(compactedHeroes).length} hero pages, `
+        + `${prunedTabKeys} stale tab-activity keys removed`
     );
+}
+
+// getKeys (Chrome 130+) lists keys without reading the multi-MiB study values.
+async function storageKeys() {
+    if (typeof chrome.storage.local.getKeys === "function") return chrome.storage.local.getKeys();
+    return Object.keys(await chrome.storage.local.get(null));
 }
 
 async function storageBytesInUse() {

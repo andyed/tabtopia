@@ -7,6 +7,7 @@ import {
   compactHeroImageStore,
   isStorageQuotaError,
   mergeHeroImageStore,
+  staleTabActivityKeys,
   storageByteLength
 } from "../../src/lib/storage-retention.js";
 
@@ -182,4 +183,11 @@ test("browserState retention enforces a global byte budget across many live tabs
   assert.equal(storageByteLength(compacted) <= 128 * 1024, true);
   assert.equal(Object.keys(compacted.tabActivityLog).length <= 128, true);
   assert.equal(Object.hasOwn(compacted.tabActivityLog, "160"), true);
+});
+
+test("stale tab-activity keys are the tab_<id> keys whose tab is not open", () => {
+  const keys = ["tab_12", "tab_13", "tab_130", "tab_x", "tabtopiaRevisitStudyV1", "browserState", "tab_"];
+  assert.deepEqual(staleTabActivityKeys(keys, [13]), ["tab_12", "tab_130"]);
+  assert.deepEqual(staleTabActivityKeys(keys, [12, 13, 130]), []);
+  assert.deepEqual(staleTabActivityKeys(null, []), []);
 });

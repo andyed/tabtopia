@@ -2,8 +2,9 @@ import "../logging.js";
 
 import { SHADOW_MODEL_VERSIONS } from "./shadow-ranking.js";
 import { encodeRankingDetails, decodeRankingDetails } from "./ranking-detail-codec.js";
+import { isStorageQuotaError, storageByteLength } from "./storage-retention.js";
 import {
-    decodeReplayRows, encodeReplayRows, finalizeReplayRow, sanitizeCapture
+    DEFAULT_MAX_REPLAY_BYTES, decodeReplayRows, encodeReplayRows, finalizeReplayRow, sanitizeCapture
 } from "./ranking-replay.js";
 
 export const DIAGNOSTICS_SETTING_KEY = "tabtopiaRankingDiagnosticsEnabledV1";
@@ -33,6 +34,13 @@ export const RANKING_STUDY_DEFAULTS = Object.freeze({
 const DEFAULT_MAX_RECORDS = 5000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 90;
+const DEFAULT_MAX_DETAIL_BYTES = 2 * 1024 * 1024;
+// chrome.storage.local has a 10 MiB quota shared with browser state, hero
+// images and the other studies. A full area fails every write, theirs too, so
+// the study gives ground first: above this share of the quota the raw detail
+// and replay buffers shrink until the area is back under it.
+export const STORAGE_TARGET_SHARE = 0.85;
+const QUOTA_SHED_SCALES = [0.5, 0.25, 0];
 // Upper bounds keep durable latency storage fixed-size and p95 conservative.
 const LATENCY_BOUNDS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 35, 50, 75, 100, 200, 500, 1000, 60000];
 // Bounds the models kept per outcome, live and replayed. 19 live models plus
@@ -147,17 +155,57 @@ export class RankingDiagnostics {
         this.flushChain = this.flushChain.catch(() => {}).then(async () => {
             if (!this.isEnabled()) return;
             const saved = await this.localStorage.get([DIAGNOSTICS_BUFFER_KEY, DIAGNOSTICS_ROLLUP_KEY, DIAGNOSTICS_REPLAY_KEY]);
-            const existing = decodeRankingDetails(saved[DIAGNOSTICS_BUFFER_KEY]);
+            const details = [...decodeRankingDetails(saved[DIAGNOSTICS_BUFFER_KEY]), ...records];
             const days = updateStudyDays(saved[DIAGNOSTICS_ROLLUP_KEY], records, this.now());
-            const values = {
-                [DIAGNOSTICS_BUFFER_KEY]: encodeRankingDetails([...existing, ...records], { maxRecords: this.maxRecords }),
-                [DIAGNOSTICS_ROLLUP_KEY]: days
+            const storedBytes = {
+                details: storageByteLength(saved[DIAGNOSTICS_BUFFER_KEY]),
+                replay: storageByteLength(saved[DIAGNOSTICS_REPLAY_KEY])
             };
-            if (replayRows.length > 0) {
-                const existingReplay = decodeReplayRows(saved[DIAGNOSTICS_REPLAY_KEY]);
-                values[DIAGNOSTICS_REPLAY_KEY] = encodeReplayRows([...existingReplay, ...replayRows]);
+            const excess = await storageExcessBytes(this.localStorage);
+            // Replay rows are decoded only when there is something to add or
+            // shed; the key is several MiB and most flushes leave it alone.
+            let replay = null;
+            const replayRowsFor = () => replay
+                || (replay = [...decodeReplayRows(saved[DIAGNOSTICS_REPLAY_KEY]), ...replayRows]);
+            const build = scale => {
+                const values = {
+                    [DIAGNOSTICS_BUFFER_KEY]: encodeRankingDetails(details, {
+                        maxRecords: this.maxRecords,
+                        maxBytes: shedBudget(DEFAULT_MAX_DETAIL_BYTES, storedBytes.details, scale)
+                    }),
+                    [DIAGNOSTICS_ROLLUP_KEY]: days
+                };
+                if (replayRows.length > 0 || scale < 1) {
+                    values[DIAGNOSTICS_REPLAY_KEY] = encodeReplayRows(replayRowsFor(), {
+                        maxBytes: shedBudget(DEFAULT_MAX_REPLAY_BYTES, storedBytes.replay, scale)
+                    });
+                }
+                return values;
+            };
+            // The raw buffers flex so the daily aggregates, which are the
+            // study of record and cannot be rebuilt, always have room. First
+            // shrink them by the measured overshoot, then, if Chrome still
+            // refuses the write, by halves down to nothing.
+            const rawBytes = storedBytes.details + storedBytes.replay;
+            const guarded = excess > 0 && rawBytes > 0
+                ? Math.max(0, Math.min(1, (rawBytes - excess) / rawBytes))
+                : 1;
+            const scales = [guarded, ...QUOTA_SHED_SCALES.filter(scale => scale < guarded)];
+            for (const [attempt, scale] of scales.entries()) {
+                try {
+                    await this.localStorage.set(build(scale));
+                    // The guard's own trim is routine once the area is full;
+                    // only a refused write is worth a warning.
+                    if (attempt > 0) {
+                        globalThis.TabtopiaLogger.warn(
+                            `[RankingDiagnostics] quota refused the write; raw study buffers cut to ${Math.round(scale * 100)}%`
+                        );
+                    }
+                    return;
+                } catch (error) {
+                    if (!isStorageQuotaError(error) || attempt === scales.length - 1) throw error;
+                }
             }
-            await this.localStorage.set(values);
         }).catch(error => {
             if (this.isEnabled()) {
                 this.pendingRecords.unshift(...records);
@@ -969,6 +1017,25 @@ function difference(left, right) {
     return Number.isFinite(left) && Number.isFinite(right) ? left - right : null;
 }
 
+
+/** Bytes the whole storage area sits above its target share; 0 when unknown. */
+async function storageExcessBytes(storage) {
+    const quota = Number(storage?.QUOTA_BYTES);
+    if (!Number.isFinite(quota) || quota <= 0 || typeof storage.getBytesInUse !== "function") return 0;
+    try {
+        const used = Number(await storage.getBytesInUse(null));
+        return Number.isFinite(used) ? Math.max(0, used - quota * STORAGE_TARGET_SHARE) : 0;
+    } catch {
+        return 0;
+    }
+}
+
+// A shrinking budget is taken from what is stored, not from the cap: a buffer
+// well under its cap would otherwise shed nothing.
+function shedBudget(cap, storedBytes, scale) {
+    if (scale >= 1) return cap;
+    return Math.max(0, Math.floor(Math.min(cap, storedBytes) * scale));
+}
 
 async function removeKey(storage, key) {
     if (!storage) return;
