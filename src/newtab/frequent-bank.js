@@ -42,7 +42,7 @@ export function createFrequentBank() {
     if (busy) return;
     busy = true;
     try {
-      const result = await handlers.onAction?.(action);
+      const result = await (handlers.onFrequentAction || handlers.onAction)?.(action);
       if (result?.ok === false) throw new Error(result.error?.message || "That tab is no longer available. Choose another tab.");
       close();
     } catch (error) { message = error.message; paint(); restore(); }

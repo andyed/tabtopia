@@ -163,3 +163,14 @@ test("the last view decides the slot, so live data never inserts it later", asyn
     await flush();
     assert.deepEqual(sent.map(({ kind, reason }) => [kind, reason]), [["skip", "late"]]);
 });
+
+test("a header-bank pick is counted without a rank, even when the list holds the same page", async () => {
+    const { slot, sent } = await readySlot({ success: true, arm: "treatment", likely: LIKELY });
+    applyLikelyTab(slot, { ...quietModel(), mode: "engaged" });
+    const pick = { verb: "switch", target: { tabId: 9, url: "https://b.test/" } };
+    assert.equal(slot.recordHeaderSelection(pick), true);
+    assert.equal(slot.recordSelection(pick), false, "one pick per page");
+    await flush();
+    assert.deepEqual(sent.at(-1), { action: "recordPredictionExposure", surface: "home-continuation",
+        arm: "treatment", labeled: true, kind: "header-selection", tabId: 9 });
+});

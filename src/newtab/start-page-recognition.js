@@ -386,6 +386,7 @@ function renderHome(rawModel) {
       onSnoozeRecommendation: snoozeRecommendation,
       onUndoSnooze: undoRecommendationSnooze,
       onAction: handleHomeAction,
+      onFrequentAction: handleFrequentAction,
       onFrequentPreference: async change => {
         await updateFrequentPreference(change);
         await controller?.refresh();
@@ -519,8 +520,18 @@ async function undoContextHide() {
   document.querySelector(".home-takeover__featured a")?.focus();
 }
 
-async function handleHomeAction(action) {
+function handleHomeAction(action) {
   likelyTabSlot.recordSelection(action);
+  return runHomeAction(action);
+}
+
+// The header bank is outside the ranked list, so a pick there has no rank.
+function handleFrequentAction(action) {
+  likelyTabSlot.recordHeaderSelection(action);
+  return runHomeAction(action);
+}
+
+async function runHomeAction(action) {
   const result = await executeHomeAction(action);
   if (!result.ok && latestHomeModel) {
     renderHome({

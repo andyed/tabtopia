@@ -152,3 +152,13 @@ test("skips are counted by mode and reason, and unknown ones are refused", async
     assert.deepEqual(summary.skips, [{ mode: "engaged", reason: "late", count: 2 }]);
     assert.equal(summary.arms[0].surface, "home-continuation");
 });
+
+test("header picks do not touch selections or reciprocal rank", async () => {
+    const store = await new PredictionExposureStore(new MemoryStorage()).init({ installType: "development" });
+    await store.recordImpression({ surface: "home-continuation", arm: "treatment", labeled: true });
+    await store.recordHeaderSelection({ surface: "home-continuation", arm: "treatment" });
+    const [arm] = (await store.getSummary()).arms;
+    assert.equal(arm.headerSelections, 1);
+    assert.equal(arm.selections, 0);
+    assert.equal(arm.reciprocalRankPerImpression, 0);
+});

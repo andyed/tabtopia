@@ -186,7 +186,10 @@ mode, and whenever Home had recommendations the quiet section was folded inside
 - A selection of a recommendation now counts in both arms, at its displayed rank.
 - Pages without the slot count one reason under `skips`: `mode` (Return),
   `late`, `unavailable`, `no-prediction`, `low-confidence` or `empty`.
-- The cohort is `prediction-exposure-v2`; v1's two impressions are dropped.
+- A pick from the header's frequent-destinations bank counts as
+  `headerSelections`, with no rank. For a few hours v2 matched such picks to
+  the same page deeper in the list and logged that position (11 and 18).
+- The cohort is `prediction-exposure-v3`; v1 and v2 counts are dropped.
 - Shadow study: an activation caused by closing the current tab is censored as
   `source-closed`. Earlier rows cannot be corrected, so eligibility drops from
   this date and model scores before and after it are not strictly comparable.

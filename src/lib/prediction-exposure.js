@@ -8,7 +8,7 @@ import { SHADOW_MODEL_VERSIONS, rankBy } from "./shadow-ranking.js";
 
 export const PREDICTION_EXPOSURE_SETTING_KEY = "tabtopiaPredictionExposureEnabledV1";
 export const PREDICTION_EXPOSURE_STORE_KEY = "tabtopiaPredictionExposureV1";
-export const PREDICTION_EXPOSURE_COHORT = "prediction-exposure-v2";
+export const PREDICTION_EXPOSURE_COHORT = "prediction-exposure-v3";
 export const PREDICTION_MODEL_VERSION = SHADOW_MODEL_VERSIONS.learnedCombinerFull;
 
 // Below 0.4 the top candidate was right 22-33% of the time on held-out rows;
@@ -28,7 +28,7 @@ const ARMS = new Set(["treatment", "control"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 90;
 const CELL_FIELDS = ["impressions", "labeled", "selections", "labeledSelections", "top1Selections",
-    "reciprocalRank", "refinements", "abandonments"];
+    "reciprocalRank", "refinements", "abandonments", "headerSelections"];
 
 /**
  * Rank open tabs with the gated model. Same features and tie-breaks as the
@@ -129,6 +129,11 @@ export class PredictionExposureStore {
             if (rank === 1) cell.top1Selections += 1;
             if (labeled && rank === 1) cell.labeledSelections += 1;
         });
+    }
+
+    /** A pick from Home's header bank, which is outside the ranked list. */
+    recordHeaderSelection({ surface, arm }) {
+        return this.increment(surface, arm, cell => { cell.headerSelections += 1; });
     }
 
     recordRefinement({ surface, arm }) {

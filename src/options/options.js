@@ -516,6 +516,7 @@ function renderPredictionExposure(exposure, diagnosticsEnabled) {
     predictionExposureReport.textContent = [...arms.map(arm =>
         `${arm.surface} ${arm.arm}: ${arm.impressions} shown · ${arm.selections} chosen · `
         + `${formatShare(arm.reciprocalRankPerImpression)} reciprocal rank per list · ${arm.abandonments} dismissed`
+        + (arm.headerSelections ? ` · ${arm.headerSelections} from header` : "")
     ), ...(skips ? [`Home not shown: ${skips}`] : [])].join("\n");
 }
 

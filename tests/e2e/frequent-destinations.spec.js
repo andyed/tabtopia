@@ -157,3 +157,26 @@ test('destination links use native navigation and chooser settings stay behind t
   await link.click();
   await expect(page).toHaveURL(server + '/alpha#saved');
 });
+
+test('a header pick is counted on its own, not at a position in the ranked list', async ({ context, extensionId, server }) => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/src/options/options.html`);
+  await options.evaluate(async () => {
+    await chrome.runtime.sendMessage({ action: 'setRankingDiagnostics', enabled: true });
+    await chrome.runtime.sendMessage({ action: 'setPredictionExposure', enabled: true });
+  });
+  for (const slug of ['/alpha', '/beta']) {
+    const tab = await context.newPage(); await tab.goto(server + slug); await tab.waitForTimeout(2500);
+  }
+  const page = await prepare(context, extensionId, [server + '/alpha']);
+  const cells = () => options.evaluate(async () => {
+    const { summarizeExposureDays } = await import(chrome.runtime.getURL('src/lib/prediction-exposure.js'));
+    const key = 'tabtopiaPredictionExposureV1';
+    return summarizeExposureDays((await chrome.storage.local.get(key))[key], { today: Math.floor(Date.now() / 864e5) }).arms;
+  });
+  await expect.poll(async () => (await cells()).reduce((sum, arm) => sum + arm.impressions, 0)).toBeGreaterThan(0);
+  await tile(page).click();
+  await panel(page).getByRole('button', { name: 'Alpha Page', exact: true }).click();
+  await expect.poll(async () => (await cells()).reduce((sum, arm) => sum + arm.headerSelections, 0)).toBe(1);
+  expect((await cells()).every(arm => arm.selections === 0 && arm.reciprocalRank === 0)).toBe(true);
+});

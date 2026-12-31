@@ -779,13 +779,14 @@ async function recordHomePredictionExposure(message) {
     }
     const surface = message.surface === "home-continuation" ? "home-continuation" : "home";
     const entry = { surface, arm: message.arm, labeled: Boolean(message.labeled), displayedRank: Number(message.displayedRank) };
-    if (message.kind === "selection" && Number.isInteger(message.tabId)) {
+    if (["selection", "header-selection"].includes(message.kind) && Number.isInteger(message.tabId)) {
         exposure.markExposedActivation(message.tabId);
     }
     if (!rankingDiagnostics.isEnabled()) return { recorded: false };
     const recorded = message.kind === "impression" ? await exposure.recordImpression(entry)
         : message.kind === "selection" ? await exposure.recordSelection(entry)
-            : false;
+            : message.kind === "header-selection" ? await exposure.recordHeaderSelection(entry)
+                : false;
     return { recorded };
 }
 

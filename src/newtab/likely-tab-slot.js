@@ -42,6 +42,16 @@ export function createLikelyTabSlot({ send, request = null }) {
         tabId: action?.verb === "switch" && Number.isInteger(tabId) ? tabId : undefined
       });
       return true;
+    },
+    recordHeaderSelection(action) {
+      if (!slot.eligible || slot.selectionSent || !slot.impressionSent) return false;
+      slot.selectionSent = true;
+      const tabId = readTabId(action?.target);
+      post(slot, {
+        kind: "header-selection",
+        tabId: action?.verb === "switch" && Number.isInteger(tabId) ? tabId : undefined
+      });
+      return true;
     }
   };
   slot.ready = Promise.resolve()
