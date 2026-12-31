@@ -506,15 +506,17 @@ function renderPredictionExposure(exposure, diagnosticsEnabled) {
         return;
     }
     const arms = Array.isArray(exposure.arms) ? exposure.arms : [];
-    if (arms.length === 0) {
+    const skips = (Array.isArray(exposure.skips) ? exposure.skips : [])
+        .map(skip => `${skip.mode} ${skip.reason} ${skip.count}`).join(" · ");
+    if (arms.length === 0 && !skips) {
         predictionExposureReport.textContent = "No sessions shown yet.";
         return;
     }
     // Reciprocal rank per shown list: a first-row choice scores 1, none scores 0.
-    predictionExposureReport.textContent = arms.map(arm =>
+    predictionExposureReport.textContent = [...arms.map(arm =>
         `${arm.surface} ${arm.arm}: ${arm.impressions} shown · ${arm.selections} chosen · `
         + `${formatShare(arm.reciprocalRankPerImpression)} reciprocal rank per list · ${arm.abandonments} dismissed`
-    ).join("\n");
+    ), ...(skips ? [`Home not shown: ${skips}`] : [])].join("\n");
 }
 
 function formatShare(value) {

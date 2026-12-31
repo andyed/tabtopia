@@ -4,8 +4,30 @@
   background: #09110f;
 }
 
+/* home-boot is set in <head> before the first paint; see home-boot.js. */
+.home-boot body {
+  background: #09110f;
+}
+
+.home-boot .visualization-container,
 .home-takeover-active .visualization-container {
   display: none;
+}
+
+/* Last-view recommendations hold their exact space but are not shown: they
+   need current preferences first. */
+.home-takeover__featured--pending .home-takeover__featured-row > *,
+.home-takeover__featured--pending button {
+  visibility: hidden;
+}
+
+.home-takeover__lead {
+  min-width: 0;
+  margin-bottom: 18px;
+}
+
+.home-takeover__lead .home-takeover__focal-action .home-takeover__action-title {
+  line-height: 1.2;
 }
 
 /* The inspector is development-only. Keep it reachable without letting a

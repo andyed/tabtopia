@@ -7,6 +7,8 @@ async function prepare(context, extensionId, server, { state = "live", enabled =
     await chrome.storage.local.set({ tabtopiaHomeRecommendationPrefsV1: { hubs: [], exploration: false } });
     await chrome.runtime.sendMessage({ action: "setRankingDiagnostics", enabled: value });
     await chrome.runtime.sendMessage({ action: "clearRankingDiagnostics" });
+    // The likely-tab slot can lead Home; these specs are about recommendations.
+    await chrome.runtime.sendMessage({ action: "setPredictionExposure", enabled: false });
   }, enabled);
   await page.evaluate(async ({ state, server }) => {
     await chrome.storage.local.set({ tabtopiaContextHiddenSitesV1: ["excluded.example.test"] });

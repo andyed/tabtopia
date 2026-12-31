@@ -62,6 +62,11 @@ function paintHomeTakeover(root, model, handlers) {
   const mode = resolveMode(safeModel);
   const featuredItems = safeModel.freshOverride ? [] : asArray(safeModel.featuredItems)
     .filter(item => item.expiresAt > Date.now()).slice(0, 3);
+  // The cached view reserves the recommendations' space so the live ones do
+  // not push the page down when they arrive.
+  const pendingFeatured = safeModel.stale && !safeModel.freshOverride && !featuredItems.length
+    ? asArray(safeModel.pendingFeatured).slice(0, 3) : [];
+  const featuredCount = featuredItems.length || pendingFeatured.length;
   const featuredUrls = new Set(featuredItems.map(item => item.url));
   const actions = asArray(safeModel.actions).map((action, index) =>
     normalizeAction(action, index, mode === "return" ? "restart" : "open")
@@ -109,14 +114,14 @@ function paintHomeTakeover(root, model, handlers) {
   // "techmeme" ↔ Techmeme); "ranked" is the total ranked-destination pool,
   // which the sections then split into focal / at hand / routes.
   const tallies = [
-    ["featured", featuredItems.length],
+    ["featured", featuredCount],
     ["ranked", actions.length],
     ["archive", archiveItems.length],
     ["threads", interests.length],
     ["stars", githubStarItems.length],
     ["techmeme", techmemeItems.length]
   ];
-  const header = renderHeader(featuredItems.length ? { ...safeModel, stateLabel: "Home" } : safeModel, mode, titleId, tallies);
+  const header = renderHeader(featuredCount ? { ...safeModel, stateLabel: "Home" } : safeModel, mode, titleId, tallies);
   fragment.append(header);
   if (safeModel.stale) header.append(element("p", "home-takeover__cache-note", "Last view · updating"));
 
@@ -138,7 +143,17 @@ function paintHomeTakeover(root, model, handlers) {
   const errorText = errorMessage(safeModel.error);
   if (errorText) fragment.append(renderError(errorText));
 
+  if (safeModel.likelyLead && !safeModel.freshOverride) {
+    fragment.append(renderLikelyLead(safeModel.likelyLead, handlers, status, readableText(safeModel.focalLabel)));
+  }
   if (featuredItems.length) fragment.append(renderFeatured(featuredItems, safeModel, handlers, status, renderId));
+  else if (pendingFeatured.length) {
+    const pending = renderFeatured(pendingFeatured, safeModel, {}, status, renderId);
+    pending.classList.add("home-takeover__featured--pending");
+    pending.inert = true;
+    pending.setAttribute("aria-hidden", "true");
+    fragment.append(pending);
+  }
   if (safeModel.undoHiddenHost) {
     const note = element("div", "home-takeover__context-feedback");
     note.append(element("span", "", `Hidden ${safeModel.undoHiddenHost} from contextual suggestions.`));
@@ -157,7 +172,7 @@ function paintHomeTakeover(root, model, handlers) {
     fragment.append(note);
   }
   let primaryContent = null;
-  if (safeModel.loading && actions.length === 0 && archiveItems.length === 0 && !safeModel.primaryActivity) {
+  if (safeModel.loading && !safeModel.stale && actions.length === 0 && archiveItems.length === 0 && !safeModel.primaryActivity) {
     primaryContent = renderLoading();
   } else if (safeModel.freshOverride) {
     primaryContent = renderFresh(tallies.reduce((sum, [, count]) => sum + count, 0));
@@ -170,7 +185,7 @@ function paintHomeTakeover(root, model, handlers) {
   } else {
     primaryContent = renderQuiet(actions, interests, handlers, status, readableText(safeModel.focalLabel));
   }
-  if (featuredItems.length) {
+  if (featuredCount) {
     const more = element("details", "home-takeover__other-routes");
     more.append(element("summary", "", "Your other routes"), primaryContent);
     fragment.append(more);
@@ -210,6 +225,19 @@ function paintHomeTakeover(root, model, handlers) {
   installTitlePeek(root);
   if (featuredItems.length) observeFeatured(root, featuredItems, handlers.onFeaturedVisible);
   return root;
+}
+
+function renderLikelyLead(action, handlers, status, label) {
+  const section = element("section", "home-takeover__lead home-takeover__focal");
+  section.setAttribute("aria-label", label);
+  section.append(
+    element("p", "home-takeover__section-label", label),
+    createActionLink(normalizeAction(action, 0, "switch"), handlers, status, {
+      className: "home-takeover__focal-action",
+      titleLimit: HOME_TITLE_LIMITS.focal
+    })
+  );
+  return section;
 }
 
 function renderFeatured(items, model, handlers, status, renderId) {

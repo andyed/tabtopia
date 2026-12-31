@@ -23,13 +23,19 @@ let freshOverride = false;
 let latestHomeModel = null;
 const executeHomeAction = createStartPageActionExecutor();
 let cachedHomeRead = null;
+let restoredCachedHome = false;
 let lastHiddenContextHost = "";
 let lastHiddenContextItem = null;
 let featuredImpression = null;
 let contextExpiryTimer = null;
 const contextPageId = crypto.randomUUID();
 // Shown-prediction experiment for the focal slot; see docs/PREDICTION_EXPOSURE_PLAN.md.
-const likelyTabSlot = createLikelyTabSlot({ send: message => chrome.runtime.sendMessage(message) });
+const likelyTabSlot = createLikelyTabSlot({
+  send: message => chrome.runtime.sendMessage(message),
+  request: window.tabtopiaLikelyTabRead
+});
+// How long the last view waits for the prediction. Past this it paints without.
+const LIKELY_TAB_WAIT_MS = 80;
 let contextImpressionSequence = 0;
 let recommendationRound = 0;
 let recommendationLockedPages = [];
@@ -40,7 +46,9 @@ let lastSnoozedRecommendation = null;
 let recommendationFeedbackMessage = "";
 const recommendationArm = crypto.getRandomValues(new Uint32Array(1))[0] % 2 ? "explore" : "balanced";
 
-if (window.location.hash === "#/home") {
+// home-boot.js already chose the view for the first paint. Follow it now; the
+// stored setting is confirmed in startWhenIdle.
+if (document.documentElement.classList.contains("home-boot")) {
   homeEnabled = true;
   showInitialHome();
 }
@@ -51,6 +59,7 @@ async function startWhenIdle() {
   installType = await getInstallType();
   homeEnabled = await shouldUseHomeTakeover();
   if (homeEnabled) showInitialHome();
+  else deactivateHome();
 
   const start = async () => {
     // The hash can change between module evaluation and the idle start (for
@@ -74,24 +83,30 @@ async function startWhenIdle() {
 
 function showInitialHome() {
   activateHome();
-  const root = document.getElementById("startPageHome");
-  if (root && root.childElementCount === 0) {
-    renderHome({ loading: true, mode: "quiet", state: "launch", actions: [] });
-  }
-  restoreCachedHome().catch(() => {});
+  // The last view, when there is one, is the first thing Home paints. The
+  // loading rows are only for a session that has no last view.
+  restoreCachedHome().catch(() => {}).then(() => {
+    const root = document.getElementById("startPageHome");
+    if (homeEnabled && !latestHomeModel && root?.childElementCount === 0) {
+      renderHome({ loading: true, mode: "quiet", state: "launch", actions: [] });
+    }
+  });
 }
 
 async function restoreCachedHome() {
   if (!chrome.storage?.session?.get) return;
-  if (!cachedHomeRead) cachedHomeRead = chrome.storage.session.get(HOME_MODEL_CACHE_KEY);
+  if (!cachedHomeRead) cachedHomeRead = window.tabtopiaHomeBootRead || chrome.storage.session.get(HOME_MODEL_CACHE_KEY);
   const stored = (await cachedHomeRead)?.[HOME_MODEL_CACHE_KEY];
   if (!stored || stored.version !== HOME_MODEL_CACHE_VERSION) return;
   if (Date.now() - Number(stored.cachedAt || 0) > HOME_MODEL_CACHE_TTL_MS) return;
-  if (!homeEnabled || latestHomeModel) return;
+  await Promise.race([likelyTabSlot.ready, new Promise(resolve => setTimeout(resolve, LIKELY_TAB_WAIT_MS))]);
+  if (!homeEnabled || latestHomeModel || restoredCachedHome) return;
+  restoredCachedHome = true;
   renderHome({
     ...stored.model,
     // Recommendations need current preferences and feedback before exposure.
     featuredItems: [],
+    pendingFeatured: stored.model?.featuredItems || [],
     frequentDestinations: null,
     loading: true,
     stale: true,
@@ -123,7 +138,7 @@ function ensureControllerStarted() {
 
 function scheduleIdle(callback) {
   if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(callback, { timeout: 1200 });
+    requestIdleCallback(callback, { timeout: 150 });
   } else {
     setTimeout(callback, 0);
   }
@@ -552,6 +567,7 @@ function activateHome() {
 }
 
 function deactivateHome() {
+  document.documentElement.classList.remove("home-boot");
   document.body.classList.remove("home-takeover-active");
   const root = document.getElementById("startPageHome");
   if (root) root.hidden = true;
@@ -1115,5 +1131,8 @@ function getInstallType() {
 async function shouldUseHomeTakeover() {
   if (window.location.hash === "#/treemap") return false;
   if (window.location.hash === "#/home") return true;
-  return readFeatureFlag(chrome.storage?.local, FEATURE_FLAGS.homeTakeover);
+  const enabled = await readFeatureFlag(chrome.storage?.local, FEATURE_FLAGS.homeTakeover);
+  // home-boot.js reads this synchronously on the next new tab.
+  try { localStorage.setItem("tabtopiaHomeTakeoverMirror", enabled ? "on" : "off"); } catch { /* optional */ }
+  return enabled;
 }

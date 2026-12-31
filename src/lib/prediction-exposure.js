@@ -8,7 +8,7 @@ import { SHADOW_MODEL_VERSIONS, rankBy } from "./shadow-ranking.js";
 
 export const PREDICTION_EXPOSURE_SETTING_KEY = "tabtopiaPredictionExposureEnabledV1";
 export const PREDICTION_EXPOSURE_STORE_KEY = "tabtopiaPredictionExposureV1";
-export const PREDICTION_EXPOSURE_COHORT = "prediction-exposure-v1";
+export const PREDICTION_EXPOSURE_COHORT = "prediction-exposure-v2";
 export const PREDICTION_MODEL_VERSION = SHADOW_MODEL_VERSIONS.learnedCombinerFull;
 
 // Below 0.4 the top candidate was right 22-33% of the time on held-out rows;
@@ -20,7 +20,10 @@ export const TREATMENT_SHARE = 0.8;
 // slow window focus without crediting an unrelated later switch.
 export const EXPOSED_ACTIVATION_WINDOW_MS = 30 * 1000;
 
-const SURFACES = new Set(["omnibox", "home"]);
+// "home" is quiet mode; "home-continuation" is Home in a window with live tabs.
+const SURFACES = new Set(["omnibox", "home", "home-continuation"]);
+const SKIP_MODES = new Set(["quiet", "engaged", "return"]);
+const SKIP_REASONS = new Set(["mode", "late", "unavailable", "no-prediction", "low-confidence", "empty"]);
 const ARMS = new Set(["treatment", "control"]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RETENTION_DAYS = 90;
@@ -136,6 +139,15 @@ export class PredictionExposureStore {
         return this.increment(surface, arm, cell => { cell.abandonments += 1; });
     }
 
+    /** Count a Home page that did not get the slot, by mode and reason. */
+    recordSkip({ mode, reason }) {
+        if (!SKIP_MODES.has(mode) || !SKIP_REASONS.has(reason)) return Promise.resolve(false);
+        return this.updateDay(entry => {
+            const key = `${mode}:${reason}`;
+            entry.skips = { ...entry.skips, [key]: (Number(entry.skips?.[key]) || 0) + 1 };
+        });
+    }
+
     /** Remember that `tabId` was chosen from a shown prediction (either arm). */
     markExposedActivation(tabId, now = this.now()) {
         const id = Number(tabId);
@@ -152,6 +164,15 @@ export class PredictionExposureStore {
 
     increment(surface, arm, update) {
         if (!SURFACES.has(surface) || !ARMS.has(arm)) return Promise.resolve(false);
+        return this.updateDay(entry => {
+            const key = `${surface}:${arm}`;
+            const cell = decodeCell(entry.cells[key]);
+            update(cell);
+            entry.cells[key] = encodeCell(cell);
+        });
+    }
+
+    updateDay(update) {
         const day = Math.floor(this.now() / DAY_MS);
         this.writeChain = this.writeChain.catch(() => {}).then(async () => {
             const saved = await this.localStorage.get([PREDICTION_EXPOSURE_STORE_KEY]);
@@ -161,10 +182,7 @@ export class PredictionExposureStore {
                 entry = { day, cohort: PREDICTION_EXPOSURE_COHORT, modelVersion: PREDICTION_MODEL_VERSION, cells: {} };
                 days.push(entry);
             }
-            const key = `${surface}:${arm}`;
-            const cell = decodeCell(entry.cells[key]);
-            update(cell);
-            entry.cells[key] = encodeCell(cell);
+            update(entry);
             await this.localStorage.set({ [PREDICTION_EXPOSURE_STORE_KEY]: days.sort((a, b) => a.day - b.day) });
             return true;
         });
@@ -195,10 +213,14 @@ export class PredictionExposureStore {
 export function summarizeExposureDays(days, { today, windowDays = 7, exposureEnabled = false } = {}) {
     const cells = new Map();
     const windows = new Map();
+    const skips = new Map();
     let firstDay = null;
     for (const entry of Array.isArray(days) ? days : []) {
         if (entry?.cohort !== PREDICTION_EXPOSURE_COHORT) continue;
         firstDay = firstDay === null ? entry.day : Math.min(firstDay, entry.day);
+        for (const [key, count] of Object.entries(entry.skips || {})) {
+            skips.set(key, (skips.get(key) || 0) + (Number(count) || 0));
+        }
         for (const [key, raw] of Object.entries(entry.cells || {})) {
             const cell = decodeCell(raw);
             addCell(cells, key, cell);
@@ -225,6 +247,10 @@ export function summarizeExposureDays(days, { today, windowDays = 7, exposureEna
         firstDay,
         treatmentShare: TREATMENT_SHARE,
         likelyNextThreshold: LIKELY_NEXT_THRESHOLD,
+        skips: [...skips].map(([key, count]) => {
+            const [mode, reason] = key.split(":");
+            return { mode, reason, count };
+        }).sort((a, b) => b.count - a.count),
         arms: [...cells].map(([key, cell]) => finalize(key, cell))
             .sort((a, b) => a.surface.localeCompare(b.surface) || b.arm.localeCompare(a.arm)),
         windows: [...windows].map(([compound, cell]) => {

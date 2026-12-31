@@ -205,10 +205,15 @@ test.describe("development home takeover", () => {
       waitUntil: "domcontentloaded"
     });
     const secondHome = second.locator("#startPageHome");
-    await expect(secondHome.getByText("Immediate paint", { exact: true }).first()).toBeVisible();
     await expect(secondHome.getByText("Last view · updating", { exact: true })).toBeVisible();
     await expect(secondHome).toHaveAttribute("aria-busy", "true");
-    const cachedLink = secondHome.locator("a[data-action-id]").first();
+    // Recommendations hold their space, unseen, until live preferences apply.
+    const recommendations = secondHome.locator(".home-takeover__featured");
+    await expect(recommendations).toHaveClass(/featured--pending/);
+    await expect(recommendations.getByText("Immediate paint", { exact: true })).toBeHidden();
+    const heldTop = (await recommendations.boundingBox()).y;
+    await showOtherRoutes(secondHome);
+    const cachedLink = secondHome.locator(".home-takeover__other-routes a[data-action-id]").first();
     await expect(cachedLink).toHaveAttribute("href", "https://example.com/immediate-paint");
     await expect(cachedLink).toBeEnabled();
 
@@ -220,8 +225,12 @@ test.describe("development home takeover", () => {
       });
     }
 
+    // Home holds its redraw while a control is hovered or focused; let go.
+    await second.mouse.move(2, 2);
+    await second.evaluate(() => document.activeElement?.blur());
     await expect(secondHome).toHaveAttribute("aria-busy", "false", { timeout: 5_000 });
     await expect(secondHome.getByText("Last view · updating", { exact: true })).toHaveCount(0);
+    expect((await recommendations.boundingBox()).y).toBeCloseTo(heldTop, 0);
   });
 
   test("paints cached archive content immediately and preserves it without contacting a provider", async ({ context, extensionId }) => {
@@ -540,6 +549,9 @@ test.describe("development home takeover", () => {
     await newtab.goto(`chrome-extension://${extensionId}/src/newtab/newtab.html`, {
       waitUntil: "domcontentloaded"
     });
+    // Shown under "Likely next", the same tab would be dropped from the routes.
+    await newtab.evaluate(() => chrome.runtime.sendMessage({ action: "setPredictionExposure", enabled: false }));
+    await newtab.reload({ waitUntil: "domcontentloaded" });
     await expect.poll(() => newtab.evaluate(() => chrome.storage.local
       .get("tabtopiaRevisitModelV1")
       .then(result => Number(result.tabtopiaRevisitModelV1?.updatedAt || 0))))

@@ -140,3 +140,15 @@ test("a choice made from a shown prediction never enters the gate or the replay 
     assert.deepEqual(summary.study.censorReasons.map(item => item.reason), ["prediction-exposed"]);
     assert.equal(summary.models.length, 0);
 });
+
+test("skips are counted by mode and reason, and unknown ones are refused", async () => {
+    const storage = new MemoryStorage();
+    const store = await new PredictionExposureStore(storage).init({ installType: "development" });
+    await store.recordSkip({ mode: "engaged", reason: "late" });
+    await store.recordSkip({ mode: "engaged", reason: "late" });
+    await store.recordImpression({ surface: "home-continuation", arm: "control", labeled: true });
+    assert.equal(await store.recordSkip({ mode: "engaged", reason: "https://private.example" }), false);
+    const summary = await store.getSummary();
+    assert.deepEqual(summary.skips, [{ mode: "engaged", reason: "late", count: 2 }]);
+    assert.equal(summary.arms[0].surface, "home-continuation");
+});

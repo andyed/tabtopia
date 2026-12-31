@@ -53,6 +53,7 @@ import { buildShadowPredictions } from "./lib/shadow-ranking.js";
 import {
     PredictionExposureStore, assignArm, orderByTabIds, predictLikelyTabs
 } from "./lib/prediction-exposure.js";
+import { CloseActivationTracker } from "./lib/close-activation.js";
 import { captureReplayFeatures } from "./lib/ranking-replay.js";
 import { resolveActivationOrigin } from "./lib/activation-origin.js";
 import { HomeContextDiagnostics } from "./lib/home-context-diagnostics.js";
@@ -163,6 +164,7 @@ const OMNIBOX_RESULT_LIMIT = 5;
 const REVISIT_QUALIFICATION_MS = 2000;
 const HABIT_HISTORY_CANDIDATE_LIMIT = 128;
 let revisitQualificationTimer = null;
+const closeActivations = new CloseActivationTracker();
 const pendingRevisitOrigins = new Map();
 let omniboxSessionId = 0;
 let omniboxSnapshot = null;
@@ -772,7 +774,11 @@ async function recordHomePredictionExposure(message) {
     const exposure = await predictionExposureReady;
     await rankingDiagnosticsReady;
     if (!exposure?.isExposureEnabled()) return { recorded: false };
-    const entry = { surface: "home", arm: message.arm, labeled: Boolean(message.labeled), displayedRank: Number(message.displayedRank) };
+    if (message.kind === "skip") {
+        return { recorded: rankingDiagnostics.isEnabled() && await exposure.recordSkip({ mode: message.mode, reason: message.reason }) };
+    }
+    const surface = message.surface === "home-continuation" ? "home-continuation" : "home";
+    const entry = { surface, arm: message.arm, labeled: Boolean(message.labeled), displayedRank: Number(message.displayedRank) };
     if (message.kind === "selection" && Number.isInteger(message.tabId)) {
         exposure.markExposedActivation(message.tabId);
     }
@@ -869,7 +875,10 @@ async function recordQualifiedActivationDiagnostics(actualTabId) {
         REVISIT_QUALIFICATION_MS,
         snapshot.candidates.map(candidate => candidate.tabId),
         Date.now(),
-        { exposed: predictionExposure.consumeExposedActivation(actualTabId) }
+        {
+            exposed: predictionExposure.consumeExposedActivation(actualTabId),
+            activatedByClose: (source, actual) => closeActivations.activatedByClose(source, actual)
+        }
     );
     if (outcome) rankingDiagnostics.record(outcome);
 
@@ -1269,6 +1278,7 @@ chrome.history.onVisitRemoved.addListener((removed) => {
  * Uses debouncing to reduce unnecessary processing
  */
 chrome.tabs.onActivated.addListener(async (activeInfo) => {
+    closeActivations.noteActivated(activeInfo.tabId);
     refreshHomeRecommendationFocus();
     try {
         // Store previous active tab for dwell time tracking
@@ -1908,6 +1918,7 @@ chrome.windows.onCreated.addListener(async (window) => {
  * Ensures no memory leaks from removed tabs
  */
 chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
+    closeActivations.noteClosed(tabId);
     refreshHomeRecommendationFocus();
     markOmniboxSnapshotDirty();
     // The new-tab page writes this key but only removes it while it is open.
@@ -1995,6 +2006,7 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
                 windowId,
                 timestamp: Date.now()
             };
+            closeActivations.noteActivated(tab.id);
             scheduleQualifiedRevisitAccess(tab, previousUrl);
         } catch (error) {
             globalThis.TabtopiaLogger.warn("[RevisitStore] window focus lookup failed", error);

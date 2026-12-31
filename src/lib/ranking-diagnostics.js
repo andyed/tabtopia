@@ -65,6 +65,8 @@ const CENSOR_REASONS = new Set([
     // Scoring it would let an exposed ranking validate itself, so it stays out
     // of the gate and the replay log. See docs/PREDICTION_EXPOSURE_PLAN.md.
     "prediction-exposed",
+    // Chrome activated this tab because the current one was closed.
+    "source-closed",
     "unspecified"
 ]);
 const DESTINATION_CLASSES = new Set(["existing-tab", "out-of-set", "unknown"]);
@@ -266,7 +268,7 @@ export class RankingDiagnostics {
      * record. Tab identifiers are consumed here and never copied to the local
      * outcome buffer.
      */
-    async takePendingPrediction(actualTabId, qualifiedDwellMs, currentTabIds = [], now = Date.now(), { exposed = false } = {}) {
+    async takePendingPrediction(actualTabId, qualifiedDwellMs, currentTabIds = [], now = Date.now(), { exposed = false, activatedByClose = null } = {}) {
         if (!this.isEnabled() || !this.sessionStorage) return null;
         const saved = await this.sessionStorage.get([DIAGNOSTICS_PENDING_KEY]);
         const pending = saved[DIAGNOSTICS_PENDING_KEY];
@@ -289,6 +291,8 @@ export class RankingDiagnostics {
         let censorReason = "";
         if (exposed) {
             censorReason = "prediction-exposed";
+        } else if (activatedByClose?.(pending.sourceTabId, actual)) {
+            censorReason = "source-closed";
         } else if (observationAgeMs > this.maximumObservationAgeMs) {
             censorReason = "inactivity";
         } else if (!eligibleTabIds.includes(actual)) {

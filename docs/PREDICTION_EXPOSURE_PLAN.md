@@ -170,3 +170,23 @@ Built, using the focal-slot option (decided 2026-11-26):
 - Not yet measured: how often the prediction arrives before the first settled render on
   a real profile. If most pages miss it, the slot rarely shows. Check
   the Home impression count against the number of Home visits after a day.
+
+## Update 2026-12-31: Continuation, visible placement, skip reasons
+
+Two impressions were logged between 12-10 and 12-31. The slot ran only in quiet
+mode, and whenever Home had recommendations the quiet section was folded inside
+"Your other routes", so an impression could count a prediction nobody could see.
+
+- The slot now also runs in Continuation (`home-continuation`, counted apart
+  from `home`). In Continuation, or on any Home with recommendations, the tab
+  leads the page above "Your next destination". Quiet Home without
+  recommendations keeps the focal placement.
+- It is decided at the first content paint, which is the last view when there
+  is one. A prediction later than that is skipped, so live data never inserts it.
+- A selection of a recommendation now counts in both arms, at its displayed rank.
+- Pages without the slot count one reason under `skips`: `mode` (Return),
+  `late`, `unavailable`, `no-prediction`, `low-confidence` or `empty`.
+- The cohort is `prediction-exposure-v2`; v1's two impressions are dropped.
+- Shadow study: an activation caused by closing the current tab is censored as
+  `source-closed`. Earlier rows cannot be corrected, so eligibility drops from
+  this date and model scores before and after it are not strictly comparable.
