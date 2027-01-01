@@ -49,7 +49,7 @@ import {
     normalizeQuery,
     rankTabs
 } from "./lib/tab-recall.js";
-import { parseSearchOperators, starredPageMatcher } from "./lib/search-operators.js";
+import { pageMatcher, parseSearchQuery, passesFilters } from "./lib/search-operators.js";
 import { buildShadowPredictions } from "./lib/shadow-ranking.js";
 import {
     PredictionExposureStore, assignArm, orderByTabIds, predictLikelyTabs
@@ -674,18 +674,22 @@ async function handleOmniboxInputChanged(text, suggest) {
             : omniboxSnapshot;
         if (requestSession !== omniboxSessionId) return;
 
-        const { text: searchText, starred } = parseSearchOperators(text);
+        const parsed = parseSearchQuery(text);
+        const filtered = parsed.filters.length > 0;
         let candidates = snapshot.candidates;
-        if (starred) {
-            const isStarred = starredPageMatcher(await chrome.bookmarks.getTree());
+        if (filtered) {
+            const usesStarred = parsed.filters.some(filter => filter.field === "is" && filter.value === "starred");
+            const isStarred = usesStarred ? pageMatcher(await chrome.bookmarks.getTree()) : () => false;
             if (requestSession !== omniboxSessionId) return;
-            candidates = candidates.filter(candidate => isStarred(candidate.url));
+            candidates = candidates.filter(candidate => passesFilters(parsed, {
+                title: candidate.title, url: candidate.url, open: true, starred: isStarred(candidate.url)
+            }));
         }
 
-        const emptyQuery = !starred && normalizeQuery(text).length === 0;
+        const emptyQuery = !filtered && normalizeQuery(text).length === 0;
         const results = emptyQuery && omniboxArm
             ? predictedOmniboxResults(snapshot, omniboxArm.arm)
-            : rankTabs(searchText, candidates, {
+            : rankTabs(filtered ? parsed.text : text, candidates, {
                 limit: OMNIBOX_RESULT_LIMIT,
                 currentTabId: snapshot.currentTabId
             });

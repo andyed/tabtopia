@@ -167,6 +167,37 @@ test("is:starred with text drops matching pages that are not bookmarked", () => 
   assert.deepEqual(results.map(result => result.title), ["Shader notes"]);
 });
 
+test("filters without words list every source by most recent visit", () => {
+  const sources = {
+    openItems: [openTab(1, "Open issue", "https://github.com/a/issues")],
+    bookmarkItems: [bookmark("Saved repo", "https://github.com/b")],
+    historyItems: [
+      history("Just visited", "https://gist.github.com/c", 1),
+      history("Elsewhere", "https://example.com/", 1)
+    ],
+    now: NOW
+  };
+  const titles = query => buildStartPageSearchResults({ query, ...sources }).map(result => result.title);
+
+  assert.deepEqual(titles("site:github.com"), ["Just visited", "Open issue", "Saved repo"]);
+  assert.deepEqual(titles("site:github.com -is:open"), ["Just visited", "Saved repo"]);
+  assert.deepEqual(titles("is:open"), ["Open issue"]);
+  assert.deepEqual(titles("title:"), []);
+});
+
+test("an exact phrase ranks like text and rejects scattered words", () => {
+  const results = buildStartPageSearchResults({
+    query: "\"release notes\"",
+    historyItems: [
+      history("Release notes", "https://a.example/", 9),
+      history("Notes on a release", "https://b.example/", 1)
+    ],
+    now: NOW
+  });
+  assert.deepEqual(results.map(result => result.title), ["Release notes"]);
+  assert.equal(results[0].matchKind, "Exact title");
+});
+
 function openTab(id, title, url, windowId = 1) {
   return { id, windowId, title, url, lastAccessed: NOW - (3 * 60 * 1000) };
 }

@@ -45,13 +45,49 @@ test.describe("fuzzy search", () => {
     await input.fill("page is:starred");
     await expect(titles).toHaveText(["Alpha Page"]);
     await input.fill("beta is:starred");
-    await expect(nt.locator("#startPageSearch .search-serp__empty-title")).toHaveText("No starred page matched every word");
+    await expect(nt.locator("#startPageSearch .search-serp__empty-title")).toHaveText("No page matches this search");
 
     const stars = await context.newPage();
     await stars.goto(`chrome-extension://${extensionId}/src/newtab/stars.html?q=is%3Astarred`, { waitUntil: "domcontentloaded" });
     await expect(stars.locator(".landmark-node")).toHaveCount(2);
     await stars.locator("#starsSearch").fill("is:starred notes");
     await expect(stars.locator(".landmark-node")).toHaveCount(1);
+  });
+
+  test("filters by title, site, address, open state, exclusion and exact phrase", async ({ context, extensionId, server }) => {
+    const { nt, tabs } = await openApp(context, server);
+    await nt.evaluate(() => chrome.bookmarks.create({ title: "Closed Page Notes", url: "https://docs.example.com/guide/alpha" }));
+    await tabs[2].close();
+    await nt.reload({ waitUntil: "domcontentloaded" });
+    await expect(nt.locator(CELL("Beta Page"))).toHaveCount(1);
+
+    const input = nt.locator("#tabSearch");
+    const titles = nt.locator("#startPageSearch .search-serp__title");
+    const expectTitles = async (query, expected) => {
+      await input.fill(query);
+      await expect(nt.locator("#startPageSearch")).toHaveAttribute("data-query", query);
+      await expect(nt.locator("#startPageSearch")).toHaveAttribute("aria-busy", "false");
+      await expect.poll(async () => (await titles.allTextContents()).sort(), { message: query }).toEqual(expected);
+    };
+    await expectTitles("alpha", ["Alpha Page", "Closed Page Notes"]);
+    await expectTitles("title:alpha", ["Alpha Page"]);
+    await expectTitles("site:example.com", ["Closed Page Notes"]);
+    await expectTitles("url:/guide/", ["Closed Page Notes"]);
+    await expectTitles("page -is:open", ["Closed Page Notes", "Gamma Page"]);
+    await expectTitles("page -notes -gamma", ["Alpha Page", "Beta Page"]);
+    await expectTitles('"page notes"', ["Closed Page Notes"]);
+    // History answers site: on its own, including pages that are closed now.
+    await expectTitles("site:127.0.0.1", ["Alpha Page", "Beta Page", "Gamma Page"]);
+
+    await expectTitles("is:open -title:beta", ["Alpha Page"]);
+    await expect(nt.locator(CELL("Alpha Page"))).toHaveClass(/cell-search-match/);
+    await expect(nt.locator(CELL("Beta Page"))).toHaveClass(/cell-search-nomatch/);
+
+    const stars = await context.newPage();
+    await stars.goto(`chrome-extension://${extensionId}/src/newtab/stars.html?q=-is%3Aopen`, { waitUntil: "domcontentloaded" });
+    await expect(stars.locator(".landmark-node")).toHaveCount(1);
+    await stars.locator("#starsSearch").fill("-site:example.com");
+    await expect(stars.locator(".landmark-node")).toHaveCount(0);
   });
 
   test("dogfoods the opt-in fisheye lens with stable pointer and keyboard targets", async ({ context, extensionId, server }) => {

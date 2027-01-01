@@ -49,13 +49,28 @@ updating an unpacked extension, click **Reload** in `chrome://extensions/`.
 ### Try it
 
 - Type **`tt`**, press **Space**, and search for a tab from Chrome's address bar.
-- Add **`is:starred`** to any search to see only bookmarked pages.
+- Narrow any search with the [search syntax](#search-syntax) below.
 - Open **Home** to pick up a destination from your browsing and bookmarks.
 - Open **All tabs** to explore the treemap. Hover to preview, click to pin a
   readout, and double-click or press Enter to switch to the selected tab.
 - Open **Trails** to inspect visits and returns over a day, week, or month.
 - Visit and scroll through a few pages. As imagery is collected, **Sessions**
   gains visual reminders of the pages you spent time with.
+
+### Search syntax
+
+| Type | To find |
+|---|---|
+| `title:shader` | Pages with the word in their title |
+| `site:github.com` | Pages on a site, including its subdomains |
+| `url:/pull/` | Pages with the text anywhere in their address |
+| `is:open` | Pages open in a tab now |
+| `is:starred` | Pages you bookmarked |
+| `"release notes"` | Those exact words, in that order |
+| `-draft` | Pages without the word. `-` also works before any of the above |
+
+Combine them freely: `is:starred -is:open site:github.com`. From the address bar,
+**`tt`** searches open tabs only.
 
 ## Find your way back
 

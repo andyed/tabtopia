@@ -38,6 +38,32 @@ test.describe("omnibox recall foundation", () => {
     expect(serialized).not.toContain("Beta Page");
   });
 
+  test("applies search filters to open tabs", async ({ context, extensionId, server }) => {
+    for (const slug of ["/alpha", "/beta"]) {
+      const page = await context.newPage();
+      await page.goto(server + slug, { waitUntil: "load" });
+    }
+    const extensionPage = await context.newPage();
+    await extensionPage.goto(`chrome-extension://${extensionId}/src/newtab/newtab.html`, {
+      waitUntil: "domcontentloaded",
+    });
+    await extensionPage.evaluate(url => chrome.bookmarks.create({ title: "Alpha Page", url }), server + "/alpha");
+    let [worker] = context.serviceWorkers();
+    if (!worker) worker = await context.waitForEvent("serviceworker", { timeout: 10_000 });
+
+    const suggestions = query => worker.evaluate(text => new Promise(resolve => {
+      chrome.omnibox.onInputChanged.dispatch(text, items => resolve(
+        items.map(item => /(Alpha|Beta) Page/.exec(item.description)?.[0] || "other").sort()
+      ));
+    }), query);
+    expect(await suggestions("page")).toEqual(["Alpha Page", "Beta Page"]);
+    expect(await suggestions("is:starred")).toEqual(["Alpha Page"]);
+    expect(await suggestions("page -is:starred")).toEqual(["Beta Page"]);
+    expect(await suggestions("title:beta")).toEqual(["Beta Page"]);
+    expect(await suggestions("site:127.0.0.1 -alpha")).toEqual(["Beta Page"]);
+    expect(await suggestions("is:starred beta")).toEqual([]);
+  });
+
   test("ranking diagnostics default on only for unpacked installs and can be disabled", async ({ context, extensionId }) => {
     const options = await context.newPage();
     await options.goto(`chrome-extension://${extensionId}/src/options/options.html`, {

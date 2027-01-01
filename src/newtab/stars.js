@@ -9,7 +9,7 @@ import { getLocalFaviconUrl, safeUrl } from "./utility.js";
 import { getRecentHistory } from "../lib/history-cache.js";
 import { createSearchSerp } from "./search-serp.js";
 import { loadRecallSearchSources } from "./recall-search-sources.js";
-import { parseSearchOperators } from "../lib/search-operators.js";
+import { pageMatcher, parseSearchQuery, passesFilters } from "../lib/search-operators.js";
 
 const CONTEXT_WINDOW_MS = 15 * 60 * 1000;
 const HISTORY_HORIZON_MS = 180 * 24 * 60 * 60 * 1000;
@@ -243,9 +243,11 @@ function updateLandmarkMetrics(landmark) {
 
 function applyFilter(rawQuery) {
     currentZoomTransform = typeof d3 === "undefined" ? null : d3.zoomIdentity;
-    // Every landmark is already starred, so is:starred only needs removing.
-    const query = parseSearchOperators(rawQuery).text.toLowerCase();
+    const parsed = parseSearchQuery(rawQuery);
+    const query = parsed.text.toLowerCase();
+    const isOpen = pageMatcher(searchOpenItems);
     visibleLandmarks = allLandmarks.filter(landmark => {
+        if (!passesFilters(parsed, { ...landmark, open: isOpen(landmark.url), starred: true })) return false;
         if (!query) return true;
         return `${landmark.title} ${landmark.url} ${landmark.domain} ${landmark.summary}`.toLowerCase().includes(query);
     });

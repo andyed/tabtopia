@@ -1,6 +1,6 @@
 import { getRecentHistory, recentHistoryCacheConfig } from "../lib/history-cache.js";
 import { buildStartPageSearchResults } from "../lib/start-page-search.js";
-import { parseSearchOperators } from "../lib/search-operators.js";
+import { parseSearchQuery, requiresState } from "../lib/search-operators.js";
 import { buildTypeaheadCompletion } from "../lib/typeahead-completion.js";
 import { createStartPageActionExecutor } from "./start-page-actions.js";
 import { createLetterFavicon, getLocalFaviconUrl } from "./utility.js";
@@ -9,7 +9,7 @@ import { createSearchFisheye } from "./search-fisheye.js";
 
 const DIRECT_HISTORY_LIMIT = 200;
 const RESULT_LIMIT = 16;
-const STARRED_RESULT_LIMIT = 50;
+const FILTERED_RESULT_LIMIT = 50;
 const QUERY_CACHE_LIMIT = 8;
 
 export function createSearchSerp(root = document.getElementById("startPageSearch")) {
@@ -129,13 +129,16 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     const thisRequest = ++requestId;
     showRoot(normalized);
     const local = resultsFor(normalized, currentOpenItems, [], currentRetrieval);
-    if (parseSearchOperators(normalized).starred) {
-      // History can never add a starred page. Until the bookmark source has
+    const parsed = parseSearchQuery(normalized);
+    if (requiresState(parsed, "starred") || requiresState(parsed, "open")) {
+      // History can never add a starred or open page. Until the sources have
       // loaded, an empty list means "not yet", and the caller updates again.
       render(normalized, local, { loading: !currentRetrieval.historyFallback, error: "" });
       return Promise.resolve(local);
     }
-    const needsHistory = !currentRetrieval.historyFallback || local.length < RESULT_LIMIT;
+    // A filter-only list is ordered by visit time, so it always needs History.
+    const filterOnly = parsed.filters.length > 0 && parsed.tokens.length === 0;
+    const needsHistory = !currentRetrieval.historyFallback || filterOnly || local.length < RESULT_LIMIT;
     const quickHistory = currentRetrieval.historyFallback ? [] : liveHistoryPool();
     const cachedDirect = queryCache.get(normalized);
     const immediateHistory = cachedDirect || quickHistory;
@@ -384,7 +387,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     const existing = inFlightQueries.get(query);
     if (existing) return existing;
     const request = getRecentHistory({
-      text: query,
+      text: historyTextFor(query),
       startTime: Date.now() - recentHistoryCacheConfig.horizonMs,
       maxResults: DIRECT_HISTORY_LIMIT
     }).finally(() => {
@@ -405,8 +408,13 @@ function resultsFor(query, openItems, historyItems, retrieval = {}) {
     taggedItems: retrieval.taggedItems,
     historyItems,
     now: Date.now(),
-    limit: parseSearchOperators(query).starred ? STARRED_RESULT_LIMIT : RESULT_LIMIT
+    limit: parseSearchQuery(query).filters.length > 0 ? FILTERED_RESULT_LIMIT : RESULT_LIMIT
   });
+}
+
+function historyTextFor(query) {
+  const parsed = parseSearchQuery(query);
+  return parsed.filters.length > 0 ? parsed.historyText : query;
 }
 
 function liveHistoryPool() {
@@ -489,7 +497,9 @@ function displayLocation(result) {
 }
 
 function loadingState(query) {
-  const source = parseSearchOperators(query).starred ? "starred pages" : "recent History";
+  const parsed = parseSearchQuery(query);
+  const source = requiresState(parsed, "starred") ? "starred pages"
+    : requiresState(parsed, "open") ? "open tabs" : "recent History";
   const section = element("section", "search-serp__loading");
   section.setAttribute("aria-label", `Searching ${source}`);
   section.append(element("p", "search-serp__empty-title", `Looking through ${source}`));
@@ -502,12 +512,13 @@ function loadingState(query) {
 
 function emptyState(query, retrieval = {}) {
   const section = element("section", "search-serp__empty");
-  const { text, starred } = parseSearchOperators(query);
-  if (starred) {
+  const { filters } = parseSearchQuery(query);
+  if (filters.length > 0) {
+    const onlyStarred = query.toLowerCase() === "is:starred";
     section.append(element(
       "h2",
       "search-serp__empty-title",
-      text ? "No starred page matched every word" : "No starred pages yet"
+      onlyStarred ? "No starred pages yet" : "No page matches this search"
     ));
     return section;
   }
