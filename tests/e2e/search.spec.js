@@ -23,6 +23,37 @@ async function openApp(context, server) {
 }
 
 test.describe("fuzzy search", () => {
+  test("is:starred keeps only bookmarked pages in the list, the treemap and the Stars map", async ({ context, extensionId, server }) => {
+    const { nt } = await openApp(context, server);
+    await nt.evaluate(async base => {
+      await chrome.bookmarks.create({ title: "Alpha Page", url: `${base}/alpha` });
+      // Saved dates have millisecond resolution; keep newest-first unambiguous.
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await chrome.bookmarks.create({ title: "Closed Starred Notes", url: "https://example.com/closed-notes" });
+    }, server);
+    await nt.reload({ waitUntil: "domcontentloaded" });
+    await expect(nt.locator(CELL("Beta Page"))).toHaveCount(1);
+
+    const input = nt.locator("#tabSearch");
+    const titles = nt.locator("#startPageSearch .search-serp__title");
+    await input.fill("is:starred");
+    await expect(titles).toHaveText(["Closed Starred Notes", "Alpha Page"]);
+    await expect(nt.locator("#startPageSearch")).toHaveAttribute("aria-busy", "false");
+    await expect(nt.locator(CELL("Alpha Page"))).toHaveClass(/cell-search-match/);
+    await expect(nt.locator(CELL("Beta Page"))).toHaveClass(/cell-search-nomatch/);
+
+    await input.fill("page is:starred");
+    await expect(titles).toHaveText(["Alpha Page"]);
+    await input.fill("beta is:starred");
+    await expect(nt.locator("#startPageSearch .search-serp__empty-title")).toHaveText("No starred page matched every word");
+
+    const stars = await context.newPage();
+    await stars.goto(`chrome-extension://${extensionId}/src/newtab/stars.html?q=is%3Astarred`, { waitUntil: "domcontentloaded" });
+    await expect(stars.locator(".landmark-node")).toHaveCount(2);
+    await stars.locator("#starsSearch").fill("is:starred notes");
+    await expect(stars.locator(".landmark-node")).toHaveCount(1);
+  });
+
   test("dogfoods the opt-in fisheye lens with stable pointer and keyboard targets", async ({ context, extensionId, server }) => {
     const { nt } = await openApp(context, server);
     for (const slug of ["/delta-search", "/epsilon", "/zeta", "/eta", "/theta", "/iota"]) {

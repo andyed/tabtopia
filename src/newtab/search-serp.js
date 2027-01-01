@@ -1,5 +1,6 @@
 import { getRecentHistory, recentHistoryCacheConfig } from "../lib/history-cache.js";
 import { buildStartPageSearchResults } from "../lib/start-page-search.js";
+import { parseSearchOperators } from "../lib/search-operators.js";
 import { buildTypeaheadCompletion } from "../lib/typeahead-completion.js";
 import { createStartPageActionExecutor } from "./start-page-actions.js";
 import { createLetterFavicon, getLocalFaviconUrl } from "./utility.js";
@@ -8,6 +9,7 @@ import { createSearchFisheye } from "./search-fisheye.js";
 
 const DIRECT_HISTORY_LIMIT = 200;
 const RESULT_LIMIT = 16;
+const STARRED_RESULT_LIMIT = 50;
 const QUERY_CACHE_LIMIT = 8;
 
 export function createSearchSerp(root = document.getElementById("startPageSearch")) {
@@ -127,6 +129,12 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     const thisRequest = ++requestId;
     showRoot(normalized);
     const local = resultsFor(normalized, currentOpenItems, [], currentRetrieval);
+    if (parseSearchOperators(normalized).starred) {
+      // History can never add a starred page. Until the bookmark source has
+      // loaded, an empty list means "not yet", and the caller updates again.
+      render(normalized, local, { loading: !currentRetrieval.historyFallback, error: "" });
+      return Promise.resolve(local);
+    }
     const needsHistory = !currentRetrieval.historyFallback || local.length < RESULT_LIMIT;
     const quickHistory = currentRetrieval.historyFallback ? [] : liveHistoryPool();
     const cachedDirect = queryCache.get(normalized);
@@ -241,7 +249,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     if (results.length > 0) {
       fragment.append(resultList(results));
     } else if (loading) {
-      fragment.append(loadingState());
+      fragment.append(loadingState(query));
     } else {
       fragment.append(emptyState(query, currentRetrieval));
     }
@@ -397,7 +405,7 @@ function resultsFor(query, openItems, historyItems, retrieval = {}) {
     taggedItems: retrieval.taggedItems,
     historyItems,
     now: Date.now(),
-    limit: RESULT_LIMIT
+    limit: parseSearchOperators(query).starred ? STARRED_RESULT_LIMIT : RESULT_LIMIT
   });
 }
 
@@ -480,10 +488,11 @@ function displayLocation(result) {
   return `${result.domain}${concisePath}`;
 }
 
-function loadingState() {
+function loadingState(query) {
+  const source = parseSearchOperators(query).starred ? "starred pages" : "recent History";
   const section = element("section", "search-serp__loading");
-  section.setAttribute("aria-label", "Searching recent History");
-  section.append(element("p", "search-serp__empty-title", "Looking through recent History"));
+  section.setAttribute("aria-label", `Searching ${source}`);
+  section.append(element("p", "search-serp__empty-title", `Looking through ${source}`));
   const rows = element("div", "search-serp__loading-rows");
   rows.setAttribute("aria-hidden", "true");
   for (let index = 0; index < 4; index += 1) rows.append(element("span", "search-serp__loading-row"));
@@ -493,6 +502,15 @@ function loadingState() {
 
 function emptyState(query, retrieval = {}) {
   const section = element("section", "search-serp__empty");
+  const { text, starred } = parseSearchOperators(query);
+  if (starred) {
+    section.append(element(
+      "h2",
+      "search-serp__empty-title",
+      text ? "No starred page matched every word" : "No starred pages yet"
+    ));
+    return section;
+  }
   section.append(
     element(
       "h2",

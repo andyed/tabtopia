@@ -6,6 +6,7 @@ import {
     onSharedQueryChange
 } from "./search-persistence.js";
 import { createSearchSerp } from "./search-serp.js";
+import { parseSearchOperators, starredPageMatcher } from "../lib/search-operators.js";
 import {
     loadRecallSearchSources,
     decorateRecallItems
@@ -226,6 +227,16 @@ export class TabSearch {
 
 export const tabSearch = new TabSearch();
 
+// Open tabs the treemap should highlight. Lunr knows nothing about bookmarks,
+// so is:starred narrows its matches (or every tab, when used on its own).
+function matchingTabs(query) {
+    const { text, starred } = parseSearchOperators(query);
+    if (!starred) return tabSearch.search(query);
+    const isStarred = starredPageMatcher(recallSources.bookmarkItems);
+    const matches = text ? tabSearch.search(text) : tabSearch.getDocuments();
+    return matches.filter(match => isStarred(match.url));
+}
+
 // Run a query and paint the match/nomatch classes. Empty query resets cells.
 export function applySearch(query) {
     const serp = getSearchSerp();
@@ -234,7 +245,7 @@ export function applySearch(query) {
         serp.clear();
         return [];
     }
-    const results = tabSearch.search(query);
+    const results = matchingTabs(query);
     handleSearchResults(results);
     serp.update(
         query,

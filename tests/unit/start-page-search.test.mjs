@@ -130,6 +130,43 @@ test("retains URL-matched hero and summary provenance when sources merge", () =>
   assert.equal(results[0].heroImageScore, 88);
 });
 
+test("is:starred alone lists bookmarks newest first and keeps open-tab identity", () => {
+  const results = buildStartPageSearchResults({
+    query: "is:starred",
+    openItems: [
+      openTab(7, "Older saved", "https://example.com/older", 3),
+      openTab(8, "Open only", "https://example.com/open-only")
+    ],
+    bookmarkItems: [
+      { ...bookmark("Older saved", "https://example.com/older"), dateAdded: NOW - 9000 },
+      { ...bookmark("Newer saved", "https://example.com/newer"), dateAdded: NOW - 1000 }
+    ],
+    historyItems: [history("History only", "https://example.com/history", 1)],
+    now: NOW
+  });
+
+  assert.deepEqual(results.map(result => result.title), ["Newer saved", "Older saved"]);
+  assert.equal(results[1].open, true);
+  assert.equal(results[1].tabId, 7);
+  assert.ok(results.every(result => result.source === "bookmark"));
+});
+
+test("is:starred with text drops matching pages that are not bookmarked", () => {
+  const results = buildStartPageSearchResults({
+    query: "shader is:starred",
+    openItems: [openTab(1, "Shader playground", "https://example.com/open")],
+    bookmarkItems: [
+      bookmark("Shader notes", "https://example.com/notes"),
+      bookmark("Bread recipe", "https://example.com/bread")
+    ],
+    taggedItems: [tagged("Shader archive", "https://example.com/archive", ["graphics"])],
+    historyItems: [history("Shader history", "https://example.com/history", 1)],
+    now: NOW
+  });
+
+  assert.deepEqual(results.map(result => result.title), ["Shader notes"]);
+});
+
 function openTab(id, title, url, windowId = 1) {
   return { id, windowId, title, url, lastAccessed: NOW - (3 * 60 * 1000) };
 }

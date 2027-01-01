@@ -49,6 +49,7 @@ updating an unpacked extension, click **Reload** in `chrome://extensions/`.
 ### Try it
 
 - Type **`tt`**, press **Space**, and search for a tab from Chrome's address bar.
+- Add **`is:starred`** to any search to see only bookmarked pages.
 - Open **Home** to pick up a destination from your browsing and bookmarks.
 - Open **All tabs** to explore the treemap. Hover to preview, click to pin a
   readout, and double-click or press Enter to switch to the selected tab.

@@ -1,4 +1,5 @@
 import { normalizeIdentity } from "./revisit-model.js";
+import { parseSearchOperators } from "./search-operators.js";
 import { normalizeQuery, scoreText } from "./tab-recall.js";
 
 const DEFAULT_LIMIT = 16;
@@ -11,6 +12,7 @@ const MAX_LIMIT = 50;
  * Explicit archive tags may admit a separate related-recall lane; recent access
  * and repeat visits only order candidates inside those evidence lanes. All
  * sources merge by stable page identity so the SERP never repeats a URL.
+ * `is:starred` admits bookmarks only; on its own it lists them newest first.
  */
 export function buildStartPageSearchResults({
   query = "",
@@ -21,8 +23,9 @@ export function buildStartPageSearchResults({
   now = Date.now(),
   limit = DEFAULT_LIMIT
 } = {}) {
-  const tokens = normalizeQuery(query);
-  if (tokens.length === 0) return [];
+  const { text: searchText, starred } = parseSearchOperators(query);
+  const tokens = normalizeQuery(searchText);
+  if (tokens.length === 0 && !starred) return [];
 
   const byPage = new Map();
   for (const raw of array(historyItems)) mergeCandidate(byPage, historyCandidate(raw));
@@ -30,12 +33,16 @@ export function buildStartPageSearchResults({
   for (const raw of array(bookmarkItems)) mergeCandidate(byPage, bookmarkCandidate(raw));
   for (const raw of array(openItems)) mergeCandidate(byPage, openCandidate(raw));
 
+  const safeLimit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || DEFAULT_LIMIT)));
+  if (tokens.length === 0) return newestStarred(byPage.values(), safeLimit);
+
   const phrase = tokens.join(" ");
   const tagSpace = matchingTagSpace(tokens, byPage.values());
   const saved = [];
   const related = [];
   const general = [];
   for (const candidate of byPage.values()) {
+    if (starred && !candidate.bookmarked) continue;
     const text = scoreCandidateText(tokens, candidate);
     const matchedTags = candidate.tags.filter(tag => tagSpace.has(searchable(tag)));
     if (text.score <= 0 && matchedTags.length === 0) continue;
@@ -63,7 +70,6 @@ export function buildStartPageSearchResults({
     else if (text.score > 0) general.push(result);
   }
 
-  const safeLimit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || DEFAULT_LIMIT)));
   return [
     ...saved.sort(compareRanked),
     ...related.sort(compareRanked),
@@ -71,6 +77,22 @@ export function buildStartPageSearchResults({
   ]
     .slice(0, safeLimit)
     .map(({ rankScore: _rankScore, sourcePriority: _sourcePriority, ...result }) => result);
+}
+
+function newestStarred(candidates, limit) {
+  return [...candidates]
+    .filter(candidate => candidate.bookmarked)
+    .sort((left, right) => (right.bookmarkSavedAt - left.bookmarkSavedAt)
+      || left.title.localeCompare(right.title)
+      || left.url.localeCompare(right.url))
+    .slice(0, limit)
+    .map(({ sourcePriority: _sourcePriority, ...candidate }) => ({
+      ...candidate,
+      lastSeenAt: Math.max(candidate.lastAccessed, candidate.lastVisitTime),
+      matchedTags: [],
+      matchKind: "Starred",
+      source: "bookmark"
+    }));
 }
 
 function historyCandidate(raw) {
