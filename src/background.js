@@ -49,7 +49,7 @@ import {
     normalizeQuery,
     rankTabs
 } from "./lib/tab-recall.js";
-import { pageMatcher, parseSearchQuery, passesFilters } from "./lib/search-operators.js";
+import { parseSearchQuery, passesFilters, bookmarkFacts } from "./lib/search-operators.js";
 import { buildShadowPredictions } from "./lib/shadow-ranking.js";
 import {
     PredictionExposureStore, assignArm, orderByTabIds, predictLikelyTabs
@@ -679,10 +679,14 @@ async function handleOmniboxInputChanged(text, suggest) {
         let candidates = snapshot.candidates;
         if (filtered) {
             const usesStarred = parsed.filters.some(filter => filter.field === "is" && filter.value === "starred");
-            const isStarred = usesStarred ? pageMatcher(await chrome.bookmarks.getTree()) : () => false;
+            const savedFacts = bookmarkFacts(usesStarred ? await chrome.bookmarks.getTree() : []);
             if (requestSession !== omniboxSessionId) return;
             candidates = candidates.filter(candidate => passesFilters(parsed, {
-                title: candidate.title, url: candidate.url, open: true, starred: isStarred(candidate.url)
+                title: candidate.title,
+                url: candidate.url,
+                open: true,
+                lastAccessed: candidate.lastAccessed,
+                ...savedFacts(candidate.url)
             }));
         }
 

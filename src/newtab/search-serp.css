@@ -12,6 +12,74 @@
   display: none !important;
 }
 
+.search-hints-host {
+  position: relative;
+}
+
+.search-hints {
+  position: absolute;
+  z-index: 1000;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  column-gap: 14px;
+  box-sizing: border-box;
+  width: max(100%, 340px);
+  max-width: calc(100vw - 24px);
+  max-height: min(480px, calc(100vh - 80px));
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  color: var(--tabtopia-paper, #f2ebd8);
+  background: var(--tabtopia-terrain, #0d1b17);
+  border: 1px solid #46685b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  font-family: "Avenir Next", Avenir, system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.search-hints[hidden] {
+  display: none;
+}
+
+.search-hints__option {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.search-hints__option[aria-disabled="true"] {
+  cursor: default;
+}
+
+.search-hints__option[aria-selected="true"] {
+  background: #213a31;
+  box-shadow: inset 3px 0 var(--tabtopia-route, #9ff7d2);
+}
+
+.search-hints__syntax {
+  overflow: hidden;
+  color: var(--tabtopia-route, #9ff7d2);
+  font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-hints__meaning {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .search-serp[hidden] {
   display: none !important;
 }

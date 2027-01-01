@@ -45,7 +45,7 @@ export function createRecallSearchController({
     initialized = true;
     const initialQuery = readSharedQuery();
     input.value = initialQuery;
-    serp.connectSearchInput(input, clear);
+    serp.connectSearchInput(input, clear, () => sources);
     run(initialQuery);
 
     input.addEventListener("input", event => {

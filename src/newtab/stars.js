@@ -9,7 +9,7 @@ import { getLocalFaviconUrl, safeUrl } from "./utility.js";
 import { getRecentHistory } from "../lib/history-cache.js";
 import { createSearchSerp } from "./search-serp.js";
 import { loadRecallSearchSources } from "./recall-search-sources.js";
-import { pageMatcher, parseSearchQuery, passesFilters } from "../lib/search-operators.js";
+import { latest, pageLookup, parseSearchQuery, passesFilters } from "../lib/search-operators.js";
 
 const CONTEXT_WINDOW_MS = 15 * 60 * 1000;
 const HISTORY_HORIZON_MS = 180 * 24 * 60 * 60 * 1000;
@@ -95,7 +95,10 @@ function initControls() {
 
     input.value = initialQuery;
     decorateViewLinks(initialQuery.trim());
-    searchSerp?.connectSearchInput(input, exitSearchMode);
+    searchSerp?.connectSearchInput(input, exitSearchMode, () => ({
+        openItems: searchOpenItems,
+        bookmarkItems: searchBookmarks
+    }));
 
     let searchTimer = null;
     input.addEventListener("input", (event) => {
@@ -219,6 +222,7 @@ function createLandmark(bookmark, historyItems) {
         savedAt,
         summary: bookmark.summary || "",
         visitCount: Math.max(1, Number(historyRecord?.visitCount) || 1),
+        lastVisitTime: Number(historyRecord?.lastVisitTime) || 0,
         context,
         contextLoaded: false,
         contextLoading: false
@@ -245,9 +249,16 @@ function applyFilter(rawQuery) {
     currentZoomTransform = typeof d3 === "undefined" ? null : d3.zoomIdentity;
     const parsed = parseSearchQuery(rawQuery);
     const query = parsed.text.toLowerCase();
-    const isOpen = pageMatcher(searchOpenItems);
+    const tabsFor = pageLookup(searchOpenItems);
     visibleLandmarks = allLandmarks.filter(landmark => {
-        if (!passesFilters(parsed, { ...landmark, open: isOpen(landmark.url), starred: true })) return false;
+        const tabs = tabsFor(landmark.url);
+        if (!passesFilters(parsed, {
+            ...landmark,
+            open: tabs.length > 0,
+            starred: true,
+            lastAccessed: latest(tabs, "lastAccessed"),
+            visitTimes: [landmark.lastVisitTime]
+        })) return false;
         if (!query) return true;
         return `${landmark.title} ${landmark.url} ${landmark.domain} ${landmark.summary}`.toLowerCase().includes(query);
     });

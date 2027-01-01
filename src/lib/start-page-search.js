@@ -12,7 +12,7 @@ const MAX_LIMIT = 50;
  * Explicit archive tags may admit a separate related-recall lane; recent access
  * and repeat visits only order candidates inside those evidence lanes. All
  * sources merge by stable page identity so the SERP never repeats a URL.
- * Filters such as `site:` or `is:open` apply to every lane. Filters with no
+ * Filters such as `site:` or `last:7d` apply to every lane. Filters with no
  * search words list matching pages newest first.
  */
 export function buildStartPageSearchResults({
@@ -24,7 +24,7 @@ export function buildStartPageSearchResults({
   now = Date.now(),
   limit = DEFAULT_LIMIT
 } = {}) {
-  const parsed = parseSearchQuery(query);
+  const parsed = parseSearchQuery(query, now);
   const { tokens } = parsed;
   if (tokens.length === 0 && parsed.filters.length === 0) return [];
 
@@ -35,7 +35,12 @@ export function buildStartPageSearchResults({
   for (const raw of array(openItems)) mergeCandidate(byPage, openCandidate(raw));
 
   const safeLimit = Math.min(MAX_LIMIT, Math.max(1, Math.floor(Number(limit) || DEFAULT_LIMIT)));
-  const passes = candidate => passesFilters(parsed, { ...candidate, starred: candidate.bookmarked });
+  const passes = candidate => passesFilters(parsed, {
+    ...candidate,
+    starred: candidate.bookmarked,
+    savedAt: candidate.bookmarkSavedAt,
+    visitTimes: [candidate.lastVisitTime, candidate.historyLastVisitedAt]
+  });
   if (tokens.length === 0) {
     const sortKey = requiresState(parsed, "starred") ? "bookmarkSavedAt" : "lastSeenAt";
     return newestPages([...byPage.values()].filter(passes), sortKey, safeLimit);
@@ -113,6 +118,7 @@ function historyCandidate(raw) {
     lastAccessed: 0,
     lastVisitTime: positiveNumber(raw.lastVisitTime),
     historyLastVisitedAt: positiveNumber(raw.lastVisitTime),
+    visitedInRange: raw.visitedInRange === true,
     bookmarkSavedAt: 0,
     taggedAt: 0,
     visitCount: Math.max(1, Math.floor(Number(raw.visitCount) || 1)),
@@ -221,6 +227,7 @@ function mergeCandidate(byPage, candidate) {
     bookmarked: existing.bookmarked || candidate.bookmarked,
     tagged: existing.tagged || candidate.tagged,
     history: existing.history || candidate.history,
+    visitedInRange: Boolean(existing.visitedInRange || candidate.visitedInRange),
     tabId: candidate.open ? candidate.tabId : existing.open ? existing.tabId : null,
     windowId: candidate.open ? candidate.windowId : existing.open ? existing.windowId : null,
     lastAccessed: Math.max(existing.lastAccessed, candidate.lastAccessed),

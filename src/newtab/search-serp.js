@@ -1,6 +1,7 @@
 import { getRecentHistory, recentHistoryCacheConfig } from "../lib/history-cache.js";
 import { buildStartPageSearchResults } from "../lib/start-page-search.js";
-import { parseSearchQuery, requiresState } from "../lib/search-operators.js";
+import { hasSearch, parseSearchQuery, requiresField, requiresState } from "../lib/search-operators.js";
+import { createSearchSyntaxHints } from "./search-syntax-hints.js";
 import { buildTypeaheadCompletion } from "../lib/typeahead-completion.js";
 import { createStartPageActionExecutor } from "./start-page-actions.js";
 import { createLetterFavicon, getLocalFaviconUrl } from "./utility.js";
@@ -8,6 +9,7 @@ import { buildSearchEvidence } from "./search-evidence.js";
 import { createSearchFisheye } from "./search-fisheye.js";
 
 const DIRECT_HISTORY_LIMIT = 200;
+const WIDE_HISTORY_LIMIT = 5000;
 const RESULT_LIMIT = 16;
 const FILTERED_RESULT_LIMIT = 50;
 const QUERY_CACHE_LIMIT = 8;
@@ -24,6 +26,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
   let currentRetrieval = emptyRetrieval();
   let onClear = null;
   let connectedSearchInput = null;
+  let syntaxHints = null;
   let currentCompletion = null;
   let composing = false;
   const typeahead = typeaheadElements();
@@ -46,7 +49,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     }
   });
 
-  function connectSearchInput(searchInput, clearHandler) {
+  function connectSearchInput(searchInput, clearHandler, hintSources) {
     if (!searchInput) return;
     onClear = clearHandler;
     if (connectedSearchInput === searchInput) return;
@@ -56,6 +59,10 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     connectedSearchInput?.removeEventListener("compositionstart", handleCompositionStart);
     connectedSearchInput?.removeEventListener("compositionend", handleCompositionEnd);
     connectedSearchInput = searchInput;
+    // First in line for keys: while its list is open, arrows, Tab, Enter and
+    // Escape belong to it rather than to the results.
+    syntaxHints?.destroy();
+    syntaxHints = createSearchSyntaxHints(searchInput, hintSources);
     connectedSearchInput.addEventListener("keydown", handleTypeaheadKeydown);
     connectedSearchInput.addEventListener("keydown", handleSearchInputNavigation);
     connectedSearchInput.addEventListener("input", clearTypeahead);
@@ -120,7 +127,8 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     const normalized = String(query || "").trim();
     currentOpenItems = array(openItems);
     currentRetrieval = normalizeRetrieval(retrieval);
-    if (!normalized) {
+    const parsed = parseSearchQuery(normalized);
+    if (!hasSearch(parsed)) {
       clear();
       return Promise.resolve([]);
     }
@@ -129,16 +137,17 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     const thisRequest = ++requestId;
     showRoot(normalized);
     const local = resultsFor(normalized, currentOpenItems, [], currentRetrieval);
-    const parsed = parseSearchQuery(normalized);
+    const needsVisits = parsed.historyRange !== null;
     if (requiresState(parsed, "starred") || requiresState(parsed, "open")) {
       // History can never add a starred or open page. Until the sources have
       // loaded, an empty list means "not yet", and the caller updates again.
       render(normalized, local, { loading: !currentRetrieval.historyFallback, error: "" });
       return Promise.resolve(local);
     }
-    // A filter-only list is ordered by visit time, so it always needs History.
+    // A filter-only list is ordered by visit time, so it always needs History,
+    // and only History knows whether a page was visited within some dates.
     const filterOnly = parsed.filters.length > 0 && parsed.tokens.length === 0;
-    const needsHistory = !currentRetrieval.historyFallback || filterOnly || local.length < RESULT_LIMIT;
+    const needsHistory = !currentRetrieval.historyFallback || filterOnly || needsVisits || local.length < RESULT_LIMIT;
     const quickHistory = currentRetrieval.historyFallback ? [] : liveHistoryPool();
     const cachedDirect = queryCache.get(normalized);
     const immediateHistory = cachedDirect || quickHistory;
@@ -386,11 +395,18 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
   function directHistoryFor(query) {
     const existing = inFlightQueries.get(query);
     if (existing) return existing;
+    const parsed = parseSearchQuery(query);
+    const requiresDates = requiresField(parsed, "date");
+    // Chrome cannot narrow by "not visited since", so look wider.
+    const wide = parsed.historyRange && !requiresDates;
     const request = getRecentHistory({
       text: historyTextFor(query),
-      startTime: Date.now() - recentHistoryCacheConfig.horizonMs,
-      maxResults: DIRECT_HISTORY_LIMIT
-    }).finally(() => {
+      ...(parsed.historyRange || { startTime: Date.now() - recentHistoryCacheConfig.horizonMs }),
+      maxResults: wide ? WIDE_HISTORY_LIMIT : DIRECT_HISTORY_LIMIT
+    }).then(items => (
+      // Rows report only their latest visit, which may be after the range.
+      requiresDates ? items.map(item => ({ ...item, visitedInRange: true })) : items
+    )).finally(() => {
       if (inFlightQueries.get(query) === request) inFlightQueries.delete(query);
     });
     inFlightQueries.set(query, request);

@@ -90,6 +90,122 @@ test.describe("fuzzy search", () => {
     await expect(stars.locator(".landmark-node")).toHaveCount(0);
   });
 
+  test("filters by visit date", async ({ context, extensionId, server }) => {
+    const first = await context.newPage();
+    await first.goto(server + "/alpha", { waitUntil: "load" });
+    await first.waitForTimeout(300);
+    const between = Date.now();
+    await first.waitForTimeout(300);
+    await first.goto("about:blank");
+    const { nt, tabs } = await openApp(context, server);
+    for (const tab of [first, ...tabs]) await tab.close();
+
+    // Alpha was visited on both sides of `between`, yet History reports only
+    // its latest visit. The range query must still find the earlier one.
+    const ranged = await nt.evaluate(async endTime => (await chrome.history.search({ text: "", startTime: 0, endTime }))
+      .map(({ title, lastVisitTime }) => ({ title, later: lastVisitTime > endTime })), between);
+    expect(ranged).toContainEqual({ title: "Alpha Page", later: true });
+    expect(ranged.map(item => item.title)).not.toContain("Beta Page");
+
+    await nt.evaluate(({ base, version }) => chrome.storage.local.set({
+      tabtopiaArchiveProviderV1: {
+        version, updatedAt: Date.now(), queries: {}, lastQuery: "",
+        archive: { fetchedAt: Date.now(), rows: [
+          { title: "Beta Page", url: `${base}/beta`, tags: ["graphics"] },
+          { title: "Tagged Long Ago", url: "https://example.com/old", tags: ["creative coding"], lastVisitTime: Date.UTC(2020, 5, 1) }
+        ] }
+      }
+    }), { base: server, version: 2 });
+    await nt.reload({ waitUntil: "domcontentloaded" });
+
+    const input = nt.locator("#tabSearch");
+    const titles = nt.locator("#startPageSearch .search-serp__title");
+    const expectTitles = async (query, expected) => {
+      await input.fill(query);
+      await expect(nt.locator("#startPageSearch")).toHaveAttribute("data-query", query);
+      await expect(nt.locator("#startPageSearch")).toHaveAttribute("aria-busy", "false");
+      await expect.poll(async () => (await titles.allTextContents()).sort(), { message: query }).toEqual(expected);
+    };
+    await expectTitles("page last:1h", ["Alpha Page", "Beta Page", "Gamma Page"]);
+    await expectTitles("page before:yesterday", []);
+    await expectTitles("before:2021", ["Tagged Long Ago"]);
+    await expectTitles("-last:1h", ["Tagged Long Ago"]);
+
+    const stars = await context.newPage();
+    await stars.goto(`chrome-extension://${extensionId}/src/newtab/stars.html`, { waitUntil: "domcontentloaded" });
+    await stars.evaluate(url => chrome.bookmarks.create({ title: "Beta Page", url }), server + "/beta");
+    await stars.reload({ waitUntil: "domcontentloaded" });
+    // The query carried over from the other tab would filter the map.
+    await stars.locator("#starsSearch").fill("");
+    await expect(stars.locator(".landmark-node")).toHaveCount(1);
+    await stars.locator("#starsSearch").fill("before:yesterday");
+    await expect(stars.locator(".landmark-node")).toHaveCount(0);
+    await stars.locator("#starsSearch").fill("last:1d");
+    await expect(stars.locator(".landmark-node")).toHaveCount(1);
+  });
+
+  test("suggests filters after a colon and values after a prefix", async ({ context, extensionId, server }) => {
+    const { nt } = await openApp(context, server);
+    const input = nt.locator("#tabSearch");
+    const list = nt.getByRole("listbox", { name: "Search filters" });
+    const options = list.getByRole("option");
+    const serp = nt.locator("#startPageSearch");
+
+    await input.click();
+    await input.pressSequentially(": ");
+    await expect(options.first()).toContainText("title:");
+    await expect(options).toHaveCount(7);
+    await nt.waitForTimeout(300);
+    await expect(serp).toBeHidden();
+    await expect(list).toBeVisible();
+    for (const query of [":", "is:"]) {
+      await input.fill(query);
+      const contrasts = await list.evaluate(node => {
+        const channel = value => { const c = value / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+        const light = color => { const [r, g, b] = color.match(/[\d.]+/g).map(Number); return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
+        return [...node.querySelectorAll("span")].map(text => {
+          const own = getComputedStyle(text.parentElement).backgroundColor;
+          const back = light(own === "rgba(0, 0, 0, 0)" ? getComputedStyle(node).backgroundColor : own);
+          const fore = light(getComputedStyle(text).color);
+          return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
+        });
+      });
+      expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(8);
+    }
+
+    // Arrow to is:, accept it, then accept its first value.
+    await input.fill(":");
+    for (let step = 0; step < 3; step += 1) await input.press("ArrowDown");
+    await input.press("Enter");
+    await expect(input).toHaveValue("is:");
+    await expect(options).toHaveText([/is:open/, /is:starred/]);
+    await input.press("Tab");
+    await expect(input).toHaveValue("is:open ");
+    await expect(input).toBeFocused();
+    await expect(list).toBeHidden();
+    await expect(serp.locator(".search-serp__title")).toHaveCount(3);
+
+    // Escape closes only the list, and the next one clears the search.
+    await input.fill("beta is:");
+    await expect(list).toBeVisible();
+    await input.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(input).toHaveValue("beta is:");
+    await input.press("Escape");
+    await expect(input).toHaveValue("");
+
+    for (const [view, id] of [["stars", "starsSearch"], ["sessions", "sessionSearch"], ["graph", "tabSearch"]]) {
+      const page = await context.newPage();
+      await page.goto(`chrome-extension://${extensionId}/src/newtab/${view}.html`, { waitUntil: "domcontentloaded" });
+      const box = page.locator(`#${id}`);
+      await box.fill("last:");
+      await page.getByRole("option", { name: /last:7d/ }).click();
+      await expect(box).toHaveValue("last:7d ");
+      await expect(page.locator("#startPageSearch .search-serp__result-link").first()).toBeVisible();
+      await page.close();
+    }
+  });
+
   test("dogfoods the opt-in fisheye lens with stable pointer and keyboard targets", async ({ context, extensionId, server }) => {
     const { nt } = await openApp(context, server);
     for (const slug of ["/delta-search", "/epsilon", "/zeta", "/eta", "/theta", "/iota"]) {

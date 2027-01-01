@@ -6,7 +6,7 @@ import {
     onSharedQueryChange
 } from "./search-persistence.js";
 import { createSearchSerp } from "./search-serp.js";
-import { pageMatcher, parseSearchQuery, passesFilters } from "../lib/search-operators.js";
+import { hasSearch, parseSearchQuery, passesFilters, bookmarkFacts } from "../lib/search-operators.js";
 import {
     loadRecallSearchSources,
     decorateRecallItems
@@ -232,21 +232,22 @@ export const tabSearch = new TabSearch();
 function matchingTabs(query) {
     const parsed = parseSearchQuery(query);
     if (parsed.filters.length === 0) return tabSearch.search(query);
-    const isStarred = pageMatcher(recallSources.bookmarkItems);
+    const savedFacts = bookmarkFacts(recallSources.bookmarkItems);
     const matches = parsed.text ? tabSearch.search(parsed.text) : tabSearch.getDocuments();
     return matches.filter(match => passesFilters(parsed, {
         title: match.title,
         url: match.url,
         summary: tabSearch.summaryLookup.get(match.id),
         open: true,
-        starred: isStarred(match.url)
+        lastAccessed: match.data?.lastAccessed,
+        ...savedFacts(match.url)
     }));
 }
 
 // Run a query and paint the match/nomatch classes. Empty query resets cells.
 export function applySearch(query) {
     const serp = getSearchSerp();
-    if (!query) {
+    if (!hasSearch(parseSearchQuery(query))) {
         clearSearchResults();
         serp.clear();
         return [];
@@ -294,7 +295,7 @@ export function initializeSearch({ windows } = {}) {
     syncClearButton(searchInput, clearButton);
     decorateViewLinks(initialQuery.trim());
     const serp = getSearchSerp();
-    serp.connectSearchInput(searchInput, exitSearchMode);
+    serp.connectSearchInput(searchInput, exitSearchMode, () => recallSources);
     loadRecallSearchSources({ windows }).then(sources => {
         recallSources = { ...emptyRecallSources(), ...sources, historyFallback: true };
         const currentQuery = searchInput.value.trim();

@@ -62,6 +62,8 @@ test.describe("omnibox recall foundation", () => {
     expect(await suggestions("title:beta")).toEqual(["Beta Page"]);
     expect(await suggestions("site:127.0.0.1 -alpha")).toEqual(["Beta Page"]);
     expect(await suggestions("is:starred beta")).toEqual([]);
+    expect(await suggestions("page last:1h")).toEqual(["Alpha Page", "Beta Page"]);
+    expect(await suggestions("page before:yesterday")).toEqual([]);
   });
 
   test("ranking diagnostics default on only for unpacked installs and can be disabled", async ({ context, extensionId }) => {

@@ -66,8 +66,17 @@ updating an unpacked extension, click **Reload** in `chrome://extensions/`.
 | `url:/pull/` | Pages with the text anywhere in their address |
 | `is:open` | Pages open in a tab now |
 | `is:starred` | Pages you bookmarked |
+| `last:7d` | Pages visited in the last 7 days. Also `h`, `w`, `m` (months) and `y` |
+| `after:2026-12-01` | Pages visited on or after a date. Also `2026-12`, `2026`, `today`, `yesterday` and `30d` |
+| `before:2026-12-01` | Pages visited before a date, in the same forms |
 | `"release notes"` | Those exact words, in that order |
 | `-draft` | Pages without the word. `-` also works before any of the above |
+
+Type `:` for a list of these, or a prefix such as `is:` for its values. Arrow keys
+move, Tab or Enter accepts, Escape closes the list.
+
+Dates go by when you saved a page with `is:starred`, and by when you last used its
+tab with `is:open`. Chrome itself forgets visits after about 90 days.
 
 Combine them freely: `is:starred -is:open site:github.com`. From the address bar,
 **`tt`** searches open tabs only.
