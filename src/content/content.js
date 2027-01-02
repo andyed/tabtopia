@@ -82,9 +82,11 @@ document.addEventListener("submit", (event) => {
       }
     });
     
-    // Look for search inputs specifically
-    const searchInputs = Array.from(form.querySelectorAll("input[type=\"search\"], input[name*=\"search\"], input[placeholder*=\"search\" i]"));
-    const searchQuery = searchInputs.length > 0 ? searchInputs[0].value : null;
+    // Save typed text only from a field the page itself declares as a search box.
+    // Matching on name or placeholder also caught ordinary fields ("research_id",
+    // "Search by SSN"), so their values are never saved.
+    const searchInput = form.querySelector("input[type=\"search\"]");
+    const searchQuery = searchInput ? searchInput.value : null;
     
     const formInfo = {
       type: "form",

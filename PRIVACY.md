@@ -61,12 +61,12 @@ When you submit a form, Tabtopia records the form's action URL, method, field
 count, and the page it was on. Field *values* are replaced with the literal
 placeholder `[FIELD_VALUE]`, and password fields are skipped entirely.
 
-**One exception, stated plainly:** the value of the first search-like input in the
-form *is* recorded verbatim, so that searches you ran show up in recall. "Search
--like" means `input[type=search]`, or an input whose `name` contains `search`, or
-whose placeholder contains `search`. That last rule matches on a substring, so on
-an unusual site it could capture a field you would not think of as a search box.
-**TODO:** tighten this selector, or make search-query capture an explicit opt-in.
+**One exception, stated plainly:** the value of the first search box in the form
+*is* recorded verbatim, so that searches you ran show up in recall. A search box
+means a field the site itself declares as one (`input[type=search]`). A field
+that only mentions "search" in its name or placeholder is not recorded. Versions
+up to 1.4.1 did record those fields, and updating does not erase text they
+already saved.
 
 **Your Chrome history and bookmarks**
 Tabtopia reads both through the `history` and `bookmarks` APIs to rank and group

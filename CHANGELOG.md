@@ -11,6 +11,9 @@ through the Chrome Web Store.
 ### Fixed
 
 - Long-tailed letters are no longer cut off in Home titles.
+- **Form privacy:** Tabtopia saves typed text only from fields a site declares as
+  a search box. It used to also save fields that merely had "search" in their
+  name or placeholder.
 
 ## [1.4.1] — 2027-01-01
 
