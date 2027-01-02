@@ -6,6 +6,12 @@ Tabtopia ships as a release archive loaded through
 `chrome://extensions` → *Load unpacked*. It is not currently distributed
 through the Chrome Web Store.
 
+## [Unreleased]
+
+### Fixed
+
+- Long-tailed letters are no longer cut off in Home titles.
+
 ## [1.4.1] — 2027-01-01
 
 ### Added

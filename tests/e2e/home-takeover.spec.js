@@ -568,6 +568,8 @@ test.describe("development home takeover", () => {
       .then(result => Number(result.tabtopiaRevisitModelV1?.updatedAt || 0))))
       .toBeGreaterThan(0);
     await newtab.evaluate(url => chrome.bookmarks.create({ title: "Alpha saved", url }), server + "/alpha");
+    // The module can still be loading after domcontentloaded on a busy machine.
+    await newtab.waitForFunction(() => window.tabtopiaStartPageRecognition);
     await newtab.evaluate(() => window.tabtopiaStartPageRecognition.refresh());
 
     const home = newtab.locator("#startPageHome");
