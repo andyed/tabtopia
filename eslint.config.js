@@ -96,6 +96,7 @@ export default [
       "tests/**/*.js",
       "tests/**/*.mjs",
       "assets/**/*.mjs",
+      "scripts/**/*.js",
       "playwright.config.js",
     ],
     languageOptions: {

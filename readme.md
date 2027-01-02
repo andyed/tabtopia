@@ -23,7 +23,7 @@ that led to it, or give your agent the context of the tabs already open.
 [Install Tabtopia](#install) · [Explore the features](#find-your-way-back) ·
 [Connect an agent](#give-your-agent-browser-context) · [Permissions and privacy](#permissions-and-privacy)
 
-![Tabtopia Home highlighting a destination with five additional routes](assets/screenshots/home.png)
+![Tabtopia Home with frequent destinations in the header and three suggested pages](assets/screenshots/home.png)
 
 *Home in the development build, rendered with synthetic example destinations.
 This illustrates the interface, not a measured prediction result.*
@@ -60,8 +60,8 @@ development source, which can move ahead of it; check the
 
 ![Tabtopia search for recently visited tide pages, with the list of search filters open](assets/screenshots/search.png)
 
-*Search in the development build, with synthetic pages. Typing `:` lists the filters;
-the timeline shows when each match was visited.*
+*Search in the development build, with synthetic pages. Typing `:` lists
+the filters, here added to a search for pages visited in the last week.*
 
 | Type | To find |
 |---|---|
@@ -94,6 +94,11 @@ Combine them freely: `is:starred -is:open site:github.com`. From the address bar
 | **Trails** | Follow recorded visits along window timelines or grouped activities; inspect the pages and connections behind a return. |
 | **Sessions** | Revisit a browsing episode through its pages, navigation graph, and extracted imagery. |
 | **Stars** | Find saved bookmarks alongside the browsing context around the time you saved them. |
+
+![Tabtopia All tabs, a treemap of two windows with one tab pinned and its details alongside](assets/screenshots/tabs.png)
+
+*All tabs in the development build, with synthetic pages. Each block is an open tab,
+grouped by window; the panel shows the pinned tab's stars and recent visits.*
 
 ![Tabtopia Trails showing window timelines and a pinned page inspection](assets/screenshots/trails.png)
 
