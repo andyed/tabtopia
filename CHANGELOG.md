@@ -41,6 +41,10 @@ through the Chrome Web Store.
 - Study data is trimmed when extension storage runs low.
 - Expanded details stay open when Home refreshes.
 - Long-tailed letters are no longer cut off in search result titles.
+- Session pop-ups show page titles as plain text, so a title containing HTML can't
+  add anything to the page. They also stop their graph and keyboard listener when
+  closed, and no longer fail on addresses with non-Latin characters.
+- Treemap cells without a color of their own get a valid outline.
 - The MCP companion matches complete tab addresses, including fragments.
 
 ## [1.4.0] — 2026-08-22
