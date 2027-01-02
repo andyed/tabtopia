@@ -1,3 +1,5 @@
+import "../logging.js";
+
 // Shared recent-history cache for the secondary visualization pages.
 //
 // Graph, Sessions, and Stars are separate extension documents. Without a shared
@@ -65,7 +67,7 @@ async function writeCache(cache) {
   try {
     await chrome.storage.session.set({ [CACHE_KEY]: cache });
   } catch (error) {
-    console.warn("[HistoryCache] session cache write failed", error);
+    globalThis.TabtopiaLogger.warn("[HistoryCache] session cache write failed", error);
   }
 }
 
@@ -92,7 +94,7 @@ export async function refreshRecentHistoryCache() {
         items
       });
     }
-    console.debug(`[HistoryCache] prewarm ${items.length} rows in ${(performance.now() - started).toFixed(1)}ms`);
+    globalThis.TabtopiaLogger.debug(`[HistoryCache] prewarm ${items.length} rows in ${(performance.now() - started).toFixed(1)}ms`);
     return items;
   })().finally(() => {
     refreshPromise = null;
@@ -111,7 +113,7 @@ export async function getRecentHistory(options = {}) {
   const cache = await readCache();
   if (cacheCovers(cache, query)) {
     const items = selectItems(cache, query);
-    console.debug(`[HistoryCache] hit ${items.length} rows in ${(performance.now() - started).toFixed(1)}ms`);
+    globalThis.TabtopiaLogger.debug(`[HistoryCache] hit ${items.length} rows in ${(performance.now() - started).toFixed(1)}ms`);
     return items;
   }
 
@@ -122,7 +124,7 @@ export async function getRecentHistory(options = {}) {
   };
   if (query.endTime !== undefined) directQuery.endTime = query.endTime;
   const items = sortHistoryItems(await chrome.history.search(directQuery));
-  console.debug(`[HistoryCache] direct ${items.length} rows in ${(performance.now() - started).toFixed(1)}ms`);
+  globalThis.TabtopiaLogger.debug(`[HistoryCache] direct ${items.length} rows in ${(performance.now() - started).toFixed(1)}ms`);
   return items;
 }
 

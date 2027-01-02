@@ -22,12 +22,12 @@ function handleHeroImages(data, sender) {
   const { url, heroImages, dwellTime, scrollDepth } = data;
   
   if (!url || !heroImages || !heroImages.length) {
-    console.log("Invalid hero image data received");
+    globalThis.TabtopiaLogger.debug("Invalid hero image data received");
     return;
   }
   
-  console.log(`Received ${heroImages.length} hero images for ${url}`);
-  console.log(`Page metrics: ${dwellTime/1000}s dwell time, ${scrollDepth}px scroll depth`);
+  globalThis.TabtopiaLogger.debug(`Received ${heroImages.length} hero images for ${url}`);
+  globalThis.TabtopiaLogger.debug(`Page metrics: ${dwellTime/1000}s dwell time, ${scrollDepth}px scroll depth`);
   
   // Only store if we have valid images
   if (heroImages.length > 0) {
@@ -75,9 +75,9 @@ function handleHeroImages(data, sender) {
       
       chrome.storage.local.set({ heroImages: existingImages }, () => {
         if (chrome.runtime.lastError) {
-          console.error("Error saving hero images:", chrome.runtime.lastError);
+          globalThis.TabtopiaLogger.error("Error saving hero images:", chrome.runtime.lastError);
         } else {
-          console.log(`Stored hero images for ${url}`);
+          globalThis.TabtopiaLogger.debug(`Stored hero images for ${url}`);
         }
       });
     });

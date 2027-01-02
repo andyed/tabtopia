@@ -147,6 +147,8 @@ These weights are hand-set. The sum mixes several kinds of evidence with overlap
 
 Returned features include selected/inferred hub flags, hub strength, branch count, document flag, bookmark subtree/support/density, context flag, similarity, visit counts, fatigue, engagement penalty and total score. `sources` retain provenance. Explanations are emitted in a fixed order: selected/inferred hub, semantic context, document, visit count, bookmark support or self-bookmark. The UI displays the first two reasons, so these are useful concise provenance labels, not a full attribution of the final score.
 
+Unresolved Mobile-folder candidates put “From Mobile bookmarks” first, followed by “Opened on desktop” only when an opening was observed at or after the current save. Missing evidence or zero observations adds no negative visit claim; the tracker may have been unavailable or started after an earlier visit. The redundant “Bookmarked by you” reason is omitted for these candidates. Their reserved-slot heuristic and thirty-second engagement threshold are unchanged; opening alone does not establish reading or completion.
+
 ### Reproducible worked example
 
 The following is a **synthetic fixture**, not a reconstruction of the user's live profile. Set all three latest visits to one day ago, use no favorites or semantic results, and add exactly three bookmarks: `github.com/example-user/a`, `github.com/example-user/b`, `github.com/other/c`. There are no revisited child-history rows. Executing the actual `buildHomeRecommendations` function produces:

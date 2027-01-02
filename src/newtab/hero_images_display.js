@@ -485,7 +485,7 @@ function setupHeroImageErrorHandling(card) {
         this.parentNode.classList.add("image-error");
       }
 
-      console.error(`Failed to load hero image: ${this.src}`);
+      globalThis.TabtopiaLogger.error(`Failed to load hero image: ${this.src}`);
     });
   });
 }
@@ -541,7 +541,7 @@ export async function createSessionMosaic(session) {
   // Validate image URLs before displaying
   const validImages = allImages.filter(img => {
     if (!img || !img.src) {
-      console.warn("Hero image missing src attribute:", img);
+      globalThis.TabtopiaLogger.warn("Hero image missing src attribute:", img);
       return false;
     }
 
@@ -558,14 +558,14 @@ export async function createSessionMosaic(session) {
         return false;
       }
     } catch (e) {
-      console.warn("Invalid hero image URL:", img.src);
+      globalThis.TabtopiaLogger.warn("Invalid hero image URL:", img.src);
       return false;
     }
     return false;
   });
 
   if (!validImages.length) {
-    console.warn("No valid hero images found");
+    globalThis.TabtopiaLogger.warn("No valid hero images found");
     return;
   }
 
@@ -590,7 +590,7 @@ export async function createSessionMosaic(session) {
       if (this.parentNode) {
         this.parentNode.classList.add("image-error");
       }
-      console.error(`Failed to load hero image: ${this.src}`);
+      globalThis.TabtopiaLogger.error(`Failed to load hero image: ${this.src}`);
     };
 
     // Add data attributes for tooltip/details
@@ -669,7 +669,7 @@ async function getHeroImagesForUrl(url) {
         // If not in storage, try asking background script directly
         chrome.runtime.sendMessage({ action: "getHeroImagesForUrl", url: url }, (response) => {
           if (chrome.runtime.lastError) {
-            console.error("❌ Error getting hero images:", chrome.runtime.lastError);
+            globalThis.TabtopiaLogger.error("❌ Error getting hero images:", chrome.runtime.lastError);
             resolve(null);
           } else if (response && response.images) {
             resolve(response.images);

@@ -19,6 +19,9 @@
 # Reproducible release archives are generated from tracked files only.
 /dist/
 
+# Python bytecode from scripts/
+__pycache__/
+
 # Node (if tooling is ever added)
 node_modules/
 

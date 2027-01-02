@@ -1,276 +1,139 @@
-/* Graph-specific styles */
-.links line {
-    stroke: #a0a0a0; /* Light gray for regular links */
-    stroke-opacity: 0.6;
-    stroke-width: 1px;
+/* Trails shares Tabtopia's terrain, paper, and route palette. */
+body.trails-page-shell { overflow: auto; background: var(--tabtopia-ink); }
+.trails-page-shell .app-header { display: flex; position: relative; height: auto; padding: 8px 24px; gap: 20px; }
+.trails-page-shell .logo { text-decoration: none; display: flex; align-items: center; }
+.trails-page-shell .header-controls { height: auto; flex: 1; display: flex; gap: 24px; min-width: 0; }
+.trails-page-shell .view-toggle { margin: 0; display: flex; flex-wrap: wrap; background: none; border: 0; gap: 4px; padding: 0; }
+.trails-page-shell .view-toggle a { margin: 0; display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; width: auto; height: auto; min-height: 40px; box-sizing: border-box; text-decoration: none; font: 600 16px "Avenir Next", system-ui, sans-serif; border-radius: 4px; }
+.trails-page-shell .view-toggle a.active::after { display: none; }
+.trails-page-shell .search-container { position: relative; flex: 1; min-width: 180px; max-width: 560px; margin-left: auto; }
+.trails-page-shell .search-input { font-size: 16px; width: 100%; border: 1px solid #46685b; background: var(--tabtopia-terrain); }
+.trails-page-shell .search-input:focus-visible { outline: 2px solid var(--tabtopia-route); }
+#graph { width: 100%; min-width: 0; padding: 28px clamp(16px,3vw,56px) 48px; box-sizing: border-box; font: 500 16px/1.45 "Avenir Next", Avenir, system-ui, sans-serif; color: var(--tabtopia-paper); background: var(--tabtopia-ink); }
+#graph[hidden] { display: none; }
+#graph *, #graph *::before, #graph *::after { box-sizing: border-box; }
+.trails { max-width: 1800px; margin: auto; --trail-line: #46685b; --trail-muted: #c2d1c7; }
+.trails button, .trails select, .trails input { font: inherit; }
+.trails button, .trails select { color: var(--tabtopia-paper); background: var(--tabtopia-terrain); border: 1px solid var(--trail-line); min-height: 40px; border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.trails button:hover { background: #1b3028; }
+.trails button[aria-pressed="true"], .trails button.is-selected { color: var(--tabtopia-ink); background: var(--tabtopia-route); border-color: var(--tabtopia-route); }
+.trails :focus-visible, .trails-page-shell a:focus-visible { outline: 3px solid var(--tabtopia-route); outline-offset: 3px; }
+.trails button:disabled { color: #aebdb4; background: #14241f; cursor: default; }
+.trails h1, .trails h2, .trails h3, .trails p { margin: 0; }
+.trails h1 { font-family: "Barlow Condensed", "Avenir Next", sans-serif; font-size: clamp(38px,4vw,56px); line-height: 1; font-weight: 600; letter-spacing: -.02em; }
+.trails h2 { font-size: 22px; line-height: 1.3; font-weight: 600; }
+.trails h3 { font-size: 18px; font-weight: 600; }
+.trails-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 24px; }
+.trails-heading-copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px 24px; }
+.trails-subtitle, .trails-meta, .trails-coverage, .trails-hint { color: var(--trail-muted); }
+.trails-metrics { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--trail-muted); }
+.trails-metrics strong { color: var(--tabtopia-paper); }
+.trails-toolbar { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: center; padding: 14px 0; border-top: 1px solid var(--trail-line); }
+.trails-control-group { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.trails-control-group label { margin-right: 6px; color: var(--trail-muted); }
+.trails-zoom button { min-width: 40px; }
+.trails-range-label { font-variant-numeric: tabular-nums; color: var(--tabtopia-route); }
+.trails-timeline-frame { border: 1px solid var(--trail-line); border-radius: 6px; overflow: hidden; }
+.trails-timeline-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.trails-timeline { min-width: 680px; position: relative; }
+.trails-axis-row, .trails-lane { display: grid; grid-template-columns: minmax(0,1fr); }
+.trails-timeline.has-undated .trails-axis-row, .trails-timeline.has-undated .trails-lane { grid-template-columns: minmax(0,1fr) 100px; }
+.trails-axis-row { min-height: 64px; background: var(--tabtopia-terrain); }
+.trails-axis { position: relative; min-height: 64px; margin: 0 24px; cursor: grab; touch-action: pan-y; }
+.trails-tick { position: absolute; top: 10px; bottom: 0; font-variant-numeric: tabular-nums; color: var(--trail-muted); transform: translateX(-50%); white-space: nowrap; padding-top: 4px; }
+.trails-tick::after { content: ""; display: block; width: 1px; height: 12px; background: var(--trail-line); position: absolute; bottom: 0; left: 50%; }
+.trails-tick:first-child { transform: none; }
+.trails-tick:last-child { transform: translateX(-100%); }
+.trails-tick-date { display: block; }
+.trails-undated-label { align-self: center; text-align: center; color: var(--trail-muted); padding: 8px; border-left: 1px dashed var(--trail-line); }
+.trails-lane { min-height: 100px; }
+.trails-track { position: relative; min-height: 100px; margin: 0 24px; touch-action: pan-y; background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px), #243c32 calc(25% - 1px), #243c32 25%); }
+.trails-segment { position: absolute; inset: 0; pointer-events: none; }
+.trails-segment::before { content: ""; position: absolute; top: 64px; left: var(--segment-start); right: var(--segment-end); border-top: 1px solid var(--trail-line); }
+.trails-segment.is-open::before { border-top-style: dashed; }
+.trails-segment.is-undated::before { display: none; }
+.trails-segment > button { pointer-events: auto; }
+.trails button.trails-segment-label { position: absolute; top: 0; height: 40px; min-width: 40px; max-width: calc(100% - var(--segment-start)); padding: 0; border: 0; background: transparent; text-align: left; white-space: nowrap; color: var(--trail-muted); font-weight: 600; }
+.trails button.trails-segment-label.is-selected { color: var(--tabtopia-route); }
+.trails-segment-label span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.trails-segment-label.is-compact span { visibility: hidden; }
+.trails-segment-label.is-compact::after { content: ""; position: absolute; bottom: 3px; left: 0; width: 1px; height: 8px; background: var(--lane-color); }
+.trails-activity { position: absolute; top: 44px; height: 40px; min-height: 40px !important; padding: 0 !important; background: transparent !important; border: 0 !important; z-index: 1; }
+.trails-activity::before { content: ""; position: absolute; top: 19px; left: 0; right: 0; border-top: var(--activity-border, 1px) solid color-mix(in srgb, var(--lane-color) var(--activity-strength, 40%), #243c32); }
+.trails-activity.is-selected::before { box-shadow: 0 2px 0 var(--tabtopia-paper); }
+.trails-activity:hover::before { border-color: var(--lane-color); }
+.trails-event { position: absolute; top: 44px; transform: translateX(-50%); width: 40px; height: 40px; min-width: 40px; padding: 6px !important; display: flex; justify-content: center; align-items: center; z-index: 2; border-color: #60786c !important; }
+.trails-icon { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; line-height: 0; }
+.trails-icon::before { content: ""; position: absolute; inset: 3px; border: 1px solid #789186; border-radius: 50%; }
+.trails-icon.is-loaded::before { display: none; }
+.trails-icon img { position: relative; display: block; width: 22px; height: 22px; object-fit: contain; }
+.trails-event.is-open::after { content: ""; position: absolute; bottom: -6px; width: 6px; height: 6px; border-radius: 50%; background: var(--tabtopia-route); }
+.trails-event.is-preview, .trails-page.is-preview { outline: 2px solid var(--tabtopia-route); outline-offset: 2px; }
+.trails-event { background: transparent !important; border-color: transparent !important; isolation: isolate; }
+.trails-event::before { content: ""; position: absolute; z-index: -1; width: 32px; height: 32px; box-sizing: border-box; border-radius: 7px; background: var(--tabtopia-ink); border: var(--activity-border, 1px) solid color-mix(in srgb, var(--lane-color, #9ff7d2) var(--activity-strength, 40%), #243c32); }
+.trails-summary::before { width: var(--summary-span); height: 0; border: 0; border-top: calc(var(--activity-border, 1px) + 1px) solid color-mix(in srgb, var(--lane-color, #9ff7d2) var(--activity-strength, 40%), #60786c); border-radius: 2px; background: transparent; }
+.trails-summary:hover::before, .trails-summary.is-preview::before { border-top-color: var(--lane-color); }
+.trails-summary .trails-icon { background: var(--tabtopia-ink); border-radius: 3px; box-shadow: 0 0 0 3px var(--tabtopia-ink); outline: var(--activity-border, 1px) solid color-mix(in srgb, var(--lane-color) var(--activity-strength, 40%), #60786c); outline-offset: 3px; }
+.trails-event.is-selected { outline: 2px solid var(--tabtopia-paper); outline-offset: 2px; }
+.trails-undated { display: flex; align-items: center; justify-content: center; border-left: 1px dashed var(--trail-line); }
+.trails-undated .trails-event { position: relative; transform: none; top: auto; }
+.trails-preview { min-height: 48px; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: var(--tabtopia-terrain); border-top: 1px solid var(--trail-line); overflow-wrap: anywhere; }
+.trails-preview strong { color: var(--tabtopia-route); }
+.trails-preview .trails-meta { min-width: 0; }
+.trails-preview[hidden] { display: none; }
+.trails-preview-icons { display: inline-flex; gap: 8px; flex: none; }
+.trails-explainer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; margin: 10px 0 24px; color: var(--trail-muted); }
+.trails-legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--tabtopia-route); margin: 0 8px 1px 0; }
+.trails-detail { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(260px,1fr); gap: 36px; }
+.trails-detail-header { display: flex; align-items: start; gap: 16px; justify-content: space-between; margin-bottom: 12px; }
+.trails-detail-title { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.trails-page-list { list-style: none; padding: 0; margin: 0; }
+.trails-page { display: grid; grid-template-columns: 40px minmax(0,1fr); column-gap: 12px; padding: 12px 0; border-top: 1px solid #304d40; align-items: center; }
+.trails-page-icon { width: 40px; height: 40px; display: grid; place-items: center; }
+.trails-page-title { padding: 0 !important; border: 0 !important; background: transparent !important; text-align: left; display: block; width: 100%; min-height: 40px; overflow-wrap: anywhere; }
+.trails-page-title.is-selected { color: var(--tabtopia-route) !important; }
+.trails-page-meta { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--trail-muted); overflow-wrap: anywhere; }
+.trails-inspector { min-width: 0; border-left: 1px solid var(--trail-line); padding-left: 28px; }
+.trails-inspector p { margin: 12px 0; overflow-wrap: anywhere; }
+.trails-inspector h3 { color: var(--tabtopia-route); }
+.trails-inspector-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.trails-relation { padding: 12px 0; border-top: 1px solid #304d40; }
+.trails-relation button { border: 0; background: transparent; padding: 0; text-align: left; overflow-wrap: anywhere; }
+.trails-relation-kind { color: var(--trail-muted); display: block; }
+.trails-coverage { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--trail-line); }
+.trails-coverage summary { cursor: pointer; min-height: 40px; }
+.trails-coverage p { margin: 8px 0; max-width: 88ch; }
+.trails-empty { padding: 48px 24px; text-align: center; background: var(--tabtopia-terrain); border: 1px solid var(--trail-line); border-radius: 6px; }
+.trails-empty p { max-width: 58ch; margin: 12px auto; color: var(--trail-muted); }
+.trails-error { padding: 16px; border: 1px solid #ffab88; margin-bottom: 16px; color: #ffcbaf; }
+.trails-status { margin-bottom: 10px; color: var(--trail-muted); }
+.trails-status:empty { display: none; }
+.trails-more { margin-top: 16px; }
+@media (max-width: 1000px) {
+  .trails-page-shell .app-header { flex-wrap: wrap; gap: 8px; }
+  .trails-page-shell .header-controls { flex-wrap: wrap; gap: 10px; }
+  .trails-page-shell .search-container { min-width: 210px; }
+  .trails-heading { align-items: start; flex-direction: column; gap: 12px; }
+  .trails-detail { grid-template-columns: minmax(0,1fr); }
+  .trails-inspector { border-left: 0; padding-left: 0; border-top: 1px solid var(--trail-line); padding-top: 20px; }
 }
-
-.links line.sequence-link {
-    stroke: #90caf9; /* Light blue for sequence links */
-    stroke-opacity: 0.9;
+@media (max-width: 600px) {
+  .trails-page-shell .app-header { padding: 10px 16px; }
+  .trails-page-shell .header-controls { flex-basis: 100%; }
+  .trails-page-shell .view-toggle { width: 100%; justify-content: space-between; }
+  .trails-page-shell .view-toggle a { padding: 8px; }
+  .trails-page-shell .search-container { max-width: none; width: 100%; }
+  #graph { padding-top: 20px; }
+  .trails-toolbar { gap: 12px; }
+  .trails-control-group { gap: 4px; }
+  .trails-control-group label { width: 100%; }
+  .trails-page { grid-template-columns: 32px minmax(0,1fr); gap: 8px; }
+  .trails-page-icon { width: 32px; }
+  .trails-detail-header { flex-wrap: wrap; }
+  .trails-preview { flex-wrap: wrap; gap: 4px 12px; }
+  .trails-metrics { white-space: normal; }
 }
+@media (prefers-reduced-motion: reduce) { .trails-page-shell * { transition: none !important; animation: none !important; } }
+.trails-relation > .trails-meta { display: block; margin-top: 4px; }
 
-.links line.domain-link {
-    stroke: #b0b0b0; /* Light gray for domain links */
-    stroke-opacity: 0.4;
-    stroke-dasharray: 2, 2;
-}
-
-.nodes circle {
-    stroke: #fff;
-    stroke-width: 1px;
-}
-
-.node-active {
-    fill: #64b5f6 !important; /* Bright blue for active tabs */
-}
-
-/* Enhanced active tab styling */
-.node-active circle {
-    fill: #64b5f6 !important; /* Bright blue for active tabs */
-    stroke: #ffffff;
-    stroke-width: 2px;
-    filter: drop-shadow(0 0 4px rgba(100, 181, 246, 0.8)); /* Glow effect */
-}
-
-/* Add a pulsing animation to active tabs */
-@keyframes pulse {
-    0% { stroke-width: 2px; stroke-opacity: 1; }
-    50% { stroke-width: 3px; stroke-opacity: 0.8; }
-    100% { stroke-width: 2px; stroke-opacity: 1; }
-}
-
-.node-active circle {
-    animation: pulse 2s infinite ease-in-out;
-}
-
-/* Increase the size of active tab nodes */
-.node-active circle {
-    r: 12; /* Override the radius calculation with a larger fixed size */
-}
-
-.node-bookmark {
-    fill: #66bb6a !important; /* Green for bookmarks */
-    stroke: #e8f4f8;
-    stroke-width: 2px;
-}
-
-/* Make bookmark nodes distinct but slightly smaller than active tabs */
-.node-bookmark circle {
-    fill: #66bb6a !important; /* Green for bookmarks */
-    stroke: #e8f4f8;
-    stroke-width: 2px;
-    r: 10; /* Fixed size for bookmarks */
-}
-
-.node-history {
-    fill: #9e9e9e; /* Gray for history items */
-}
-
-/* Regular history nodes */
-.node-history circle {
-    fill: #9e9e9e; /* Gray for history items */
-    stroke: #ffffff;
-    stroke-width: 1px;
-}
-
-.node text {
-    font-family: 'Barlow Condensed', sans-serif;
-    fill: #ffffff;
-    font-size: 10px;
-    text-anchor: middle;
-    pointer-events: none;
-    text-shadow: 0 1px 3px rgba(0,0,0,0.8);
-}
-
-.tooltip {
-    position: absolute;
-    background-color: #33302b;
-    border: 1px solid #403c36;
-    border-radius: 6px;
-    padding: 10px;
-    color: #e0e0e0;
-    font-size: 12px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.2s;
-    max-width: 300px;
-}
-
-/* Larger font size for large screens */
-@media (min-width: 1920px) {
-    .tooltip {
-        font-size: 14px;
-        padding: 12px;
-        max-width: 400px;
-    }
-}
-
-@media (min-width: 2560px) {
-    .tooltip {
-        font-size: 16px;
-        padding: 14px;
-        max-width: 500px;
-    }
-}
-
-.tooltip-title {
-    font-weight: bold;
-    margin-bottom: 5px;
-}
-
-.tooltip-url {
-    color: #b0bec5;
-    font-size: 10px;
-    word-break: break-all;
-}
-
-.controls {
-    position: fixed;
-    top: 60px;
-    left: 10px;
-    background-color: #33302b;
-    border: 1px solid #403c36;
-    padding: 10px;
-    border-radius: 4px;
-    color: #e0e0e0;
-}
-
-.controls button {
-    background-color: #4a4540;
-    border: none;
-    color: #e0e0e0;
-    padding: 5px 10px;
-    margin: 5px;
-    border-radius: 4px;
-    cursor: pointer;
-}
-
-.controls button:hover {
-    background-color: #5a5550;
-}
-
-/* View mode buttons */
-.view-modes {
-    display: flex;
-    margin-left: 15px;
-}
-
-.view-mode-btn {
-    background: transparent;
-    border: 1px solid #666;
-    color: #ccc;
-    padding: 4px 12px;
-    font-size: 14px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    border-radius: 4px;
-    margin-right: 5px;
-}
-
-.view-mode-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-}
-
-.view-mode-btn.active {
-    background: #64b5f6;
-    color: #000;
-    border-color: #64b5f6;
-}
-
-#graph {
-    width: 100%;
-    height: calc(100vh - var(--header-height));
-    background-color: #2a2520;
-    flex-grow: 1;
-    position: relative;
-    overflow: hidden;
-}
-
-#graph svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
-/* Full-height graph container */
-html, body {
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-}
-
-body {
-    display: flex;
-    flex-direction: column;
-}
-
-.app-header {
-    flex-shrink: 0;
-}
-
-/* Recent button styling */
-.action-buttons {
-    position: absolute;
-    bottom: 20px;
-    right: 20px;
-    z-index: 100;
-}
-
-.recent-button {
-    background: rgba(100, 181, 246, 0.8);
-    color: white;
-    border: none;
-    border-radius: 50%;
-    width: 50px;
-    height: 50px;
-    font-size: 12px;
-    font-weight: bold;
-    cursor: pointer;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
-    transition: all 0.2s ease;
-}
-
-.recent-button:hover {
-    background: rgba(100, 181, 246, 1);
-    transform: scale(1.05);
-    box-shadow: 0 3px 8px rgba(0,0,0,0.4);
-}
-
-
-/* Add these styles to make active tabs more visible */
-.node-active circle {
-    stroke: #1e90ff; /* Dodger blue border */
-    stroke-width: 3px;
-    stroke-opacity: 0.9;
-    filter: drop-shadow(0 0 3px rgba(30, 144, 255, 0.7)); /* Blue glow effect */
-  }
-  
-  /* Make active nodes slightly larger */
-  .node-active circle {
-    r: 14px !important; /* Override the default radius */
-  }
-  
-  /* Add a hover effect to show it's clickable */
-  .node:hover circle {
-    stroke-width: 4px;
-    filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.3));
-    cursor: pointer;
-  }
-  
-  /* Special hover effect for active nodes */
-  .node-active:hover circle {
-    filter: drop-shadow(0 0 8px rgba(30, 144, 255, 0.9));
-  }
-  
-  /* Node hover class (applied via JavaScript) */
-  .node-hover circle {
-    stroke-width: 4px;
-    filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.3));
-  }
-  
-  .node-active.node-hover circle {
-    filter: drop-shadow(0 0 8px rgba(30, 144, 255, 0.9));
-  }
+.trails-event.is-partial { outline: 2px dashed var(--tabtopia-paper); outline-offset: 2px; }

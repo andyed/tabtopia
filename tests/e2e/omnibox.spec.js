@@ -137,10 +137,12 @@ test.describe("omnibox recall foundation", () => {
         "tabtopiaRevisitModelV1",
       ]);
       const session = await chrome.storage.session.get("tabtopiaRankingDiagnosticsPendingV2");
+      const { SHADOW_MODEL_VERSIONS } = await import(chrome.runtime.getURL("src/lib/shadow-ranking.js"));
       return {
         records: (await import(chrome.runtime.getURL("src/lib/ranking-detail-codec.js"))).decodeRankingDetails(local.tabtopiaRankingDiagnosticsV2),
         revisit: local.tabtopiaRevisitModelV1 || null,
         pending: session.tabtopiaRankingDiagnosticsPendingV2 || null,
+        expectedModelVersions: Object.values(SHADOW_MODEL_VERSIONS).sort(),
       };
     });
     const modelVersions = Object.keys(diagnosticState.pending?.models || {});
@@ -148,7 +150,10 @@ test.describe("omnibox recall foundation", () => {
       record.event === "next_tab_outcome" && !record.censorReason);
     const serialized = JSON.stringify(diagnosticState.records);
 
-    expect(modelVersions).toHaveLength(12);
+    // Every registered model must survive both the pending prediction and the
+    // persisted outcome. A fixed count went stale when seven Zemla variants
+    // joined the original twelve; exact identities also catch silent truncation.
+    expect(modelVersions.slice().sort()).toEqual(diagnosticState.expectedModelVersions);
     expect(modelVersions).toEqual(expect.arrayContaining([
       "mru-v1",
       "investment-v1",
@@ -165,7 +170,7 @@ test.describe("omnibox recall foundation", () => {
     ]));
     expect(Object.keys(diagnosticState.revisit?.transitions?.page || {})).not.toHaveLength(0);
     expect(diagnosticState.pending?.models?.["transition-page-v1"]?.predictedTabIds.length).toBeGreaterThan(0);
-    expect(eligibleOutcome?.models).toHaveLength(12);
+    expect(eligibleOutcome?.models.map(model => model.modelVersion).sort()).toEqual(diagnosticState.expectedModelVersions);
     expect(eligibleOutcome?.cohort).toBe("next-tab-matrix-v3");
     expect(serialized).not.toContain(server);
     expect(serialized).not.toContain("Alpha Page");

@@ -61,7 +61,7 @@ window.addEventListener("beforeunload", () => {
     dwellTime > UNLOAD_MIN_DWELL_MS &&
     maxScrollDepth > UNLOAD_MIN_SCROLL_PX) {
 
-    console.log(`📸 Capturing hero images on page unload after ${Math.round(dwellTime / 1000)}s dwell and ${maxScrollDepth}px scroll`);
+    globalThis.TabtopiaLogger.debug(`📸 Capturing hero images on page unload after ${Math.round(dwellTime / 1000)}s dwell and ${maxScrollDepth}px scroll`);
     extractAndSendHeroImages();
 
     // Minor delay to ensure message has time to send
@@ -141,19 +141,19 @@ function findHeroImages() {
   // Wiki-specific extraction - check for main wiki images
   // These often appear in infoboxes, galleries, or at the beginning of articles
   if (window.location.hostname.includes("wiki")) {
-    console.log("Wiki page detected, using specialized image extraction");
+    globalThis.TabtopiaLogger.debug("Wiki page detected, using specialized image extraction");
 
     // For Wikibooks specifically, look for images in specific locations
     if (window.location.hostname.includes("wikibooks")) {
-      console.log("Wikibooks page detected - using specialized Wikibooks extraction");
+      globalThis.TabtopiaLogger.debug("Wikibooks page detected - using specialized Wikibooks extraction");
 
       // Special case for cookbook/recipe pages
       if (window.location.pathname.includes("Cookbook:")) {
-        console.log("Recipe page detected, checking for recipe images");
+        globalThis.TabtopiaLogger.debug("Recipe page detected, checking for recipe images");
 
         // First check if page has Wikipedia Commons links that might contain images
         const commonsLinks = Array.from(document.querySelectorAll("a[href*=\"commons.wikimedia.org\"]"));
-        console.log(`Found ${commonsLinks.length} wikimedia commons links`);
+        globalThis.TabtopiaLogger.debug(`Found ${commonsLinks.length} wikimedia commons links`);
 
         // Find image on linked Wikipedia page if this recipe doesn't have direct images
         // Often recipe books link to Wikipedia articles which have images
@@ -169,10 +169,10 @@ function findHeroImages() {
             return isInContent && isTitleMatch;
           });
 
-        console.log(`Found ${wikipediaLinks.length} relevant Wikipedia links`);
+        globalThis.TabtopiaLogger.debug(`Found ${wikipediaLinks.length} relevant Wikipedia links`);
         if (wikipediaLinks.length > 0) {
           // We can't directly fetch the Wikipedia page content, but we can use this to inform the user
-          console.log(`Consider checking linked Wikipedia article: ${wikipediaLinks[0].href} for images`);
+          globalThis.TabtopiaLogger.debug(`Consider checking linked Wikipedia article: ${wikipediaLinks[0].href} for images`);
         }
       }
 
@@ -181,7 +181,7 @@ function findHeroImages() {
       const allWikiImages = Array.from(document.querySelectorAll("img"))
         .filter(img => img.complete && img.naturalWidth >= 30 && img.naturalHeight >= 30 && !img.src.includes("Special:"));
 
-      console.log(`Found ${allWikiImages.length} potential wiki images to analyze`);
+      globalThis.TabtopiaLogger.debug(`Found ${allWikiImages.length} potential wiki images to analyze`);
 
       // Sort by area (largest first)
       allWikiImages
@@ -193,7 +193,7 @@ function findHeroImages() {
           // Much lower threshold for wikibooks
           const isWorthCapturing = img.naturalWidth >= 80 && img.naturalHeight >= 80;
 
-          console.log(`Wiki image candidate: ${img.src}`, {
+          globalThis.TabtopiaLogger.debug(`Wiki image candidate: ${img.src}`, {
             dimensions: `${img.naturalWidth}x${img.naturalHeight}`,
             position: `${Math.round(relativeToDoc)}px from top`,
             isWorthCapturing
@@ -216,7 +216,7 @@ function findHeroImages() {
     // Check for infobox images (typically right-aligned tables with images)
     const infoboxImages = document.querySelectorAll(".infobox img, .thumbimage, .image img, .thumb img");
     if (infoboxImages && infoboxImages.length > 0) {
-      console.log(`Found ${infoboxImages.length} infobox/thumb images`);
+      globalThis.TabtopiaLogger.debug(`Found ${infoboxImages.length} infobox/thumb images`);
       Array.from(infoboxImages).forEach(img => {
         if (img.complete && img.naturalWidth > 100 && img.naturalHeight > 100) {
           heroImages.push({
@@ -235,7 +235,7 @@ function findHeroImages() {
     // Wiki pages often have these in specific sections or with certain class names
     const contentImages = document.querySelectorAll(".mw-body-content img, .mw-content-ltr img");
     if (contentImages && contentImages.length > 0) {
-      console.log(`Found ${contentImages.length} content images`);
+      globalThis.TabtopiaLogger.debug(`Found ${contentImages.length} content images`);
       // Sort by size (largest first) for content images
       const sortedImages = Array.from(contentImages)
         .filter(img => img.complete && img.naturalWidth >= 200 && img.naturalHeight >= 200)

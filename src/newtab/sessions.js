@@ -1,5 +1,5 @@
 // Sessions view JavaScript
-console.log("sessions.js loaded");
+globalThis.TabtopiaLogger.debug("sessions.js loaded");
 
 // Import the summary cache and helper functions from readout.js
 import {
@@ -108,7 +108,7 @@ async function getActiveTabUrls() {
     return new Promise((resolve) => {
         chrome.tabs.query({ active: true }, (tabs) => {
             const activeUrls = tabs.map(tab => tab.url);
-            console.log(`Found ${activeUrls.length} active tabs:`, activeUrls);
+            globalThis.TabtopiaLogger.debug(`Found ${activeUrls.length} active tabs:`, activeUrls);
             resolve(activeUrls);
         });
     });
@@ -158,7 +158,7 @@ async function getHeroImagesForUrl(url) {
                 // If not in storage, try asking background script directly
                 chrome.runtime.sendMessage({ action: "getHeroImagesForUrl", url: url }, (response) => {
                     if (chrome.runtime.lastError) {
-                        console.error("❌ Error getting hero images:", chrome.runtime.lastError);
+                        globalThis.TabtopiaLogger.error("❌ Error getting hero images:", chrome.runtime.lastError);
                         resolve(null);
                     } else if (response && response.images) {
                         resolve(response.images);
@@ -335,7 +335,7 @@ async function refreshSessionsIfNecessary() {
 
     // Throttle to avoid refreshing too frequently
     if (now - lastStateUpdateTime < REFRESH_THROTTLE_PERIOD) {
-        console.log("Refresh throttled");
+        globalThis.TabtopiaLogger.debug("Refresh throttled");
         return;
     }
 
@@ -347,16 +347,16 @@ async function refreshSessionsIfNecessary() {
     });
 
     if (lastUpdated > lastStateUpdateTime) {
-        console.log("State has been updated, refreshing sessions data...");
+        globalThis.TabtopiaLogger.debug("State has been updated, refreshing sessions data...");
         lastStateUpdateTime = now; // Update time before refresh
         await initSessions(true);
     } else {
-        console.log("No state update detected, skipping refresh");
+        globalThis.TabtopiaLogger.debug("No state update detected, skipping refresh");
     }
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-    console.log("Sessions view DOM fully loaded and parsed");
+    globalThis.TabtopiaLogger.debug("Sessions view DOM fully loaded and parsed");
     addTabGroupStyles();
 
     const searchInput = document.getElementById("sessionSearch");
@@ -371,7 +371,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Check for updates when the tab becomes visible
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
-            console.log("Tab is visible, checking for session updates...");
+            globalThis.TabtopiaLogger.debug("Tab is visible, checking for session updates...");
             refreshSessionsIfNecessary();
         }
     });
@@ -387,7 +387,7 @@ document.addEventListener("DOMContentLoaded", async () => {
  * @returns {Promise<Object>} - Object with sessions array
  */
 async function processSessionsData(activeTabUrls = [], isRefresh = false) {
-    console.log(`Processing and rendering sessions with ${activeTabUrls.length} active tabs...`);
+    globalThis.TabtopiaLogger.debug(`Processing and rendering sessions with ${activeTabUrls.length} active tabs...`);
 
     try {
         // Standalone build: Chrome's own history is the sole sessions source.
@@ -404,21 +404,21 @@ async function processSessionsData(activeTabUrls = [], isRefresh = false) {
             }),
             chrome.windows.getAll({ populate: true })
         ]);
-        console.log(`[Tabtopia] Retrieved ${historyItems.length} items from local Chrome History (30-day window)`);
+        globalThis.TabtopiaLogger.debug(`[Tabtopia] Retrieved ${historyItems.length} items from local Chrome History (30-day window)`);
 
-        console.log(`Fetched ${historyItems.length} history items and ${allWindows.length} windows`);
+        globalThis.TabtopiaLogger.debug(`Fetched ${historyItems.length} history items and ${allWindows.length} windows`);
 
         // Process the data into sessions
-        console.log(`[Duration] Starting session data processing with ${historyItems.length} history items and ${allWindows.length} windows`);
+        globalThis.TabtopiaLogger.debug(`[Duration] Starting session data processing with ${historyItems.length} history items and ${allWindows.length} windows`);
         const processedSessions = await processDataIntoSessions(historyItems, allWindows);
 
-        // (Removed a per-session diagnostic console.log loop that ran two
+        // (Removed a per-session diagnostic log loop that ran two
         //  Date.toLocaleString() calls + an object log for every session on
         //  every load — pure overhead on the render path.)
 
         return { sessions: processedSessions };
     } catch (error) {
-        console.error("Error processing sessions data:", error);
+        globalThis.TabtopiaLogger.error("Error processing sessions data:", error);
         return { sessions: [] };
     }
 }
@@ -448,9 +448,9 @@ async function initSessions(isRefresh = false) {
 
         // Log performance metrics
         const endTime = performance.now();
-        console.log(`Sessions data ${isRefresh ? "refreshed" : "loaded"} in ${(endTime - startTime).toFixed(2)}ms`);
+        globalThis.TabtopiaLogger.debug(`Sessions data ${isRefresh ? "refreshed" : "loaded"} in ${(endTime - startTime).toFixed(2)}ms`);
     } catch (error) {
-        console.error("Failed to initialize sessions view:", error);
+        globalThis.TabtopiaLogger.error("Failed to initialize sessions view:", error);
         if (container && !isRefresh) { // Only show error on initial load
             container.innerHTML = `<p class="error-message">Error loading sessions: ${error.message}</p>`;
         }
@@ -509,7 +509,7 @@ function createRefreshIndicator() {
 }
 
 async function processDataIntoSessions(historyItems, allWindows) { // Made async
-    console.log("Processing data into sessions...");
+    globalThis.TabtopiaLogger.debug("Processing data into sessions...");
     const SESSION_GAP_THRESHOLD = 30 * 60 * 1000; // 30 minutes in milliseconds
     const MICRO_SESSION_GAP_THRESHOLD = 5 * 60 * 1000; // 5 minutes for micro-sessions
     const SESSION_CONTEXT_THRESHOLD = 4 * 60 * 60 * 1000; // 4 hours as extended context threshold
@@ -558,7 +558,7 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
         }
     });
 
-    console.log(`Found ${activeTabUrls.size} active tabs for session tracking`);
+    globalThis.TabtopiaLogger.debug(`Found ${activeTabUrls.size} active tabs for session tracking`);
 
     // Only deduplicate exact timestamp duplicates, not across sessions
     // This preserves multiple visits to the same URL when they occur in different sessions
@@ -575,14 +575,14 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
         return acc;
     }, []);
 
-    console.log(`Activities after deduplication: ${activities.length}`);
+    globalThis.TabtopiaLogger.debug(`Activities after deduplication: ${activities.length}`);
 
 
     // 2. Sort activities chronologically (oldest first for session building)
     activities.sort((a, b) => a.timestamp - b.timestamp);
 
     if (activities.length === 0) {
-        console.log("No activities to process into sessions.");
+        globalThis.TabtopiaLogger.debug("No activities to process into sessions.");
         return [];
     }
 
@@ -643,7 +643,7 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
             if (timeDiff > SESSION_GAP_THRESHOLD) {
                 // Time gap is too large, check for possible context bridge
                 if (matchingContextSession && timeDiff < SESSION_CONTEXT_THRESHOLD && !isNewWindow) {
-                    console.log(`Found context match for ${activity.url} in recent session`);
+                    globalThis.TabtopiaLogger.debug(`Found context match for ${activity.url} in recent session`);
                     // Add to existing session instead of creating new one
                     currentSession.pages.push({
                         url: activity.url,
@@ -655,7 +655,7 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
                         isContextualRevisit: true
                     });
                     // Update session end time and log the change
-                    console.log(`[Duration] Updating session ${currentSession.id} endTime due to contextual revisit:`, {
+                    globalThis.TabtopiaLogger.debug(`[Duration] Updating session ${currentSession.id} endTime due to contextual revisit:`, {
                         url: activity.url,
                         oldEndTime: new Date(currentSession.endTime).toISOString(),
                         newEndTime: new Date(activity.timestamp).toISOString(),
@@ -674,7 +674,7 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
                 }
                 // Micro-session break (new window, explicit navigation, or smaller time gap)
             } else if (isMicroSessionBreak) {
-                console.log(`Creating micro-session break for ${activity.url} - ${isNewWindow ? "new window" : "time gap or explicit navigation"}`);
+                globalThis.TabtopiaLogger.debug(`Creating micro-session break for ${activity.url} - ${isNewWindow ? "new window" : "time gap or explicit navigation"}`);
 
                 // Create a micro-session marker in current session
                 currentSession.microSessionBreaks = currentSession.microSessionBreaks || [];
@@ -726,7 +726,7 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
 
     // Enrich sessions with dwell time and referral data
     if (typeof window.browserState !== "undefined" && window.browserState.getPageActivityAndReferrals) {
-        console.log("Enriching sessions with activity and referral data...");
+        globalThis.TabtopiaLogger.debug("Enriching sessions with activity and referral data...");
 
         // Optimize: Fetch state once before the loop to avoid redundant background IPC calls
         if (typeof window.browserState.getState === "function") {
@@ -750,24 +750,24 @@ async function processDataIntoSessions(historyItems, allWindows) { // Made async
                         ...originalPage,
                         ...enrichedPages[index] // Adds originalTabId, dwellTimeMs, referral
                     }));
-                    console.log(`Enriched ${enrichedPages.length} pages for session ${session.id}`);
+                    globalThis.TabtopiaLogger.debug(`Enriched ${enrichedPages.length} pages for session ${session.id}`);
                 } catch (error) {
-                    console.error(`Error enriching pages for session ${session.id}:`, error);
+                    globalThis.TabtopiaLogger.error(`Error enriching pages for session ${session.id}:`, error);
                 }
             }
         }
     }
     else {
-        console.warn("browserState.getPageActivityAndReferrals not available. Skipping session enrichment.");
+        globalThis.TabtopiaLogger.warn("browserState.getPageActivityAndReferrals not available. Skipping session enrichment.");
         // More detailed diagnostics
-        console.warn(`window.browserState exists: ${typeof window.browserState !== "undefined"}`);
+        globalThis.TabtopiaLogger.warn(`window.browserState exists: ${typeof window.browserState !== "undefined"}`);
         if (typeof window.browserState !== "undefined") {
-            console.warn("window.browserState properties:", Object.keys(window.browserState));
-            console.warn(`getPageActivityAndReferrals is function: ${typeof window.browserState.getPageActivityAndReferrals === "function"}`);
+            globalThis.TabtopiaLogger.warn("window.browserState properties:", Object.keys(window.browserState));
+            globalThis.TabtopiaLogger.warn(`getPageActivityAndReferrals is function: ${typeof window.browserState.getPageActivityAndReferrals === "function"}`);
         }
     }
 
-    console.log("Processed sessions (enriched):", processedSessions);
+    globalThis.TabtopiaLogger.debug("Processed sessions (enriched):", processedSessions);
 
     // Queue important pages for summary generation
     const pagesToSummarize = new Set();
@@ -1083,7 +1083,7 @@ function renderPageList(session, searchTerm = "") {
         // Display Dwell Time
         const dwellTimeMs = parseFloat(page.dwellTimeMs || 0);
         if (dwellTimeMs > 0) {
-            console.log(`[Page Render2] Page ${page.url}: dwellTimeMs = ${dwellTimeMs} (${typeof dwellTimeMs})`);
+            globalThis.TabtopiaLogger.debug(`[Page Render2] Page ${page.url}: dwellTimeMs = ${dwellTimeMs} (${typeof dwellTimeMs})`);
             const dwellTimeText = document.createElement("span");
             dwellTimeText.className = "page-dwell-time";
             dwellTimeText.textContent = `Dwell time: ${formatDuration(dwellTimeMs)}`;
@@ -1291,7 +1291,7 @@ function setupSessionsAutoRefresh() {
     const refreshIndicator = createRefreshIndicator();
 
     setInterval(async () => {
-        console.log("Auto-refreshing sessions data...");
+        globalThis.TabtopiaLogger.debug("Auto-refreshing sessions data...");
         refreshIndicator.show();
 
         try {
@@ -1301,9 +1301,9 @@ function setupSessionsAutoRefresh() {
             // Refresh data and render with isRefresh flag
             await refreshSessionsData(activeTabUrls);
 
-            console.log("Sessions auto-refresh complete");
+            globalThis.TabtopiaLogger.debug("Sessions auto-refresh complete");
         } catch (error) {
-            console.error("Error during sessions auto-refresh:", error);
+            globalThis.TabtopiaLogger.error("Error during sessions auto-refresh:", error);
         } finally {
             refreshIndicator.hide();
         }
@@ -1338,9 +1338,9 @@ function setupSessionsAutoRefresh() {
                 // Refresh data and render with isRefresh flag
                 await refreshSessionsData(activeTabUrls);
 
-                console.log("Manual sessions refresh complete");
+                globalThis.TabtopiaLogger.debug("Manual sessions refresh complete");
             } catch (error) {
-                console.error("Error during manual sessions refresh:", error);
+                globalThis.TabtopiaLogger.error("Error during manual sessions refresh:", error);
             } finally {
                 refreshButton.disabled = false;
                 refreshIndicator.hide();
@@ -1374,9 +1374,9 @@ async function refreshSessionsData(activeTabUrls) {
         // Render the refreshed sessions
         await renderSessions(sessions, true);
 
-        console.log("Sessions data refreshed successfully");
+        globalThis.TabtopiaLogger.debug("Sessions data refreshed successfully");
     } catch (error) {
-        console.error("Error refreshing sessions data:", error);
+        globalThis.TabtopiaLogger.error("Error refreshing sessions data:", error);
     }
 }
 

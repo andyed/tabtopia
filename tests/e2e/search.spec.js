@@ -357,7 +357,7 @@ test.describe("fuzzy search", () => {
         fullPage: true
       });
       await nt.setViewportSize({ width: 390, height: 780 });
-      await expect(nt.locator("#startPageSearch .search-serp__help")).toContainText("Tab completes");
+      await expect(nt.locator("#startPageSearch .search-serp__help")).toHaveCount(0);
       const narrow = await nt.evaluate(() => ({
         viewport: document.documentElement.clientWidth,
         documentWidth: document.documentElement.scrollWidth

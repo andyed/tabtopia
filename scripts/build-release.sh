@@ -43,6 +43,7 @@ entries=$(unzip -Z1 "$archive")
 for required in \
   "$release_dir/manifest.json" \
   "$release_dir/src/background.js" \
+  "$release_dir/src/logging.js" \
   "$release_dir/mcp/server.js" \
   "$release_dir/.agents/skills/browser-now/SKILL.md" \
   "$release_dir/.claude/skills/browser-now/SKILL.md"

@@ -93,10 +93,10 @@ let lastValidTargetTime = 0;
 // Initialize state from background
 async function initializeState() {
     try {
-        console.log("🔍 Requesting initial state from background...");
+        globalThis.TabtopiaLogger.debug("🔍 Requesting initial state from background...");
         const response = await chrome.runtime.sendMessage({ action: "getInitialState" });
 
-        console.log("📋 Received getInitialState response:", {
+        globalThis.TabtopiaLogger.debug("📋 Received getInitialState response:", {
             hasResponse: !!response,
             responseType: typeof response,
             responseKeys: response ? Object.keys(response) : [],
@@ -122,12 +122,12 @@ async function initializeState() {
         // More robust validation with better error handling
         if (!initialState) {
             // No data from this secondary self-init → leave newtab.js's render alone.
-            console.warn("No initial state from background; deferring to primary render");
+            globalThis.TabtopiaLogger.warn("No initial state from background; deferring to primary render");
             return;
         }
 
         if (!initialState.activeWindows || !Array.isArray(initialState.activeWindows)) {
-            console.warn("Invalid initial state - missing or invalid activeWindows:", {
+            globalThis.TabtopiaLogger.warn("Invalid initial state - missing or invalid activeWindows:", {
                 hasState: !!initialState,
                 hasActiveWindows: !!initialState.activeWindows,
                 isArray: Array.isArray(initialState.activeWindows),
@@ -139,14 +139,14 @@ async function initializeState() {
             if (initialState && typeof initialState === "object") {
                 // Check if activeWindows is nested elsewhere
                 if (initialState.data?.activeWindows) {
-                    console.log("Found activeWindows in nested data structure");
+                    globalThis.TabtopiaLogger.debug("Found activeWindows in nested data structure");
                     initialState.activeWindows = initialState.data.activeWindows;
                 } else if (initialState.browserState?.activeWindows) {
-                    console.log("Found activeWindows in browserState structure");
+                    globalThis.TabtopiaLogger.debug("Found activeWindows in browserState structure");
                     initialState.activeWindows = initialState.browserState.activeWindows;
                 } else if (initialState.tabs && Array.isArray(initialState.tabs)) {
                     // Convert tabs array to activeWindows structure
-                    console.log("Converting tabs array to activeWindows structure", {
+                    globalThis.TabtopiaLogger.debug("Converting tabs array to activeWindows structure", {
                         tabCount: initialState.tabs.length,
                         sampleTab: initialState.tabs[0]
                     });
@@ -168,13 +168,13 @@ async function initializeState() {
                     });
 
                     initialState.activeWindows = Array.from(windowMap.values());
-                    console.log("✅ Created activeWindows structure:", {
+                    globalThis.TabtopiaLogger.debug("✅ Created activeWindows structure:", {
                         windowCount: initialState.activeWindows.length,
                         totalTabs: initialState.activeWindows.reduce((sum, w) => sum + w.tabs.length, 0)
                     });
                 } else {
                     // Create empty state structure
-                    console.log("Creating empty activeWindows structure");
+                    globalThis.TabtopiaLogger.debug("Creating empty activeWindows structure");
                     initialState.activeWindows = [];
                 }
             } else {
@@ -184,7 +184,7 @@ async function initializeState() {
         }
 
         treemapState.data = initialState;
-        console.log("State initialized:", {
+        globalThis.TabtopiaLogger.debug("State initialized:", {
             windows: treemapState.data.activeWindows.length,
             totalTabs: treemapState.getTotalTabs(),
             windowsList: treemapState.data.activeWindows.map(w => w.id)
@@ -198,7 +198,7 @@ async function initializeState() {
             await drawTreemap(treemapState.data);
         }
     } catch (error) {
-        console.error("Failed to initialize state:", error);
+        globalThis.TabtopiaLogger.error("Failed to initialize state:", error);
         // Do NOT showEmptyState() — leave any existing render intact.
     }
 }
@@ -235,7 +235,7 @@ async function updateCellFavicon(cell, url, size) {
             }
         });
     } catch (error) {
-        console.warn("Error loading favicon for:", url, error);
+        globalThis.TabtopiaLogger.warn("Error loading favicon for:", url, error);
     }
 }
 
@@ -253,7 +253,7 @@ function calculateOptimalIconSize(root, width, height) {
     // Calculate icon size (max 128, min 16)
     const iconSize = Math.max(16, Math.min(128, Math.floor(avgCellSide / 2)));
 
-    console.log(`Calculated icon size: ${iconSize}px for ${leafCount} nodes`);
+    globalThis.TabtopiaLogger.debug(`Calculated icon size: ${iconSize}px for ${leafCount} nodes`);
     return iconSize;
 }
 
@@ -307,15 +307,13 @@ const defaultColor = d3.scaleOrdinal(d3.schemeCategory10);
 // Add a color safety function
 function getSafeColor(d) {
     try {
-        // If d has a color property, use it
-        if (d.data && d.data.color) {
-            return d3.color(d.data.color) || defaultColor(d.data.id);
-        }
-        // Otherwise use the default color scale
-        return defaultColor(d.data ? d.data.id : d.id || 0);
+        // Keep one return type across both paths. The ordinal fallback is a CSS
+        // string, while callers such as getDarkerColor require a D3 Color.
+        const value = d.data?.color || defaultColor(d.data ? d.data.id : d.id || 0);
+        return d3.color(value) || d3.color(defaultColor(0));
     } catch (error) {
-        console.warn("Error getting color for node:", d);
-        return d3.color(defaultColor(0)); // Ensure we return a valid color object
+        globalThis.TabtopiaLogger.warn("Error getting color for node:", d);
+        return d3.color(defaultColor(0));
     }
 }
 
@@ -325,7 +323,7 @@ function getDarkerColor(d, amount = 0.5) {
         const baseColor = getSafeColor(d);
         return baseColor ? baseColor.darker(amount) : d3.color(defaultColor(0)).darker(amount);
     } catch (error) {
-        console.warn("Error getting darker color:", error);
+        globalThis.TabtopiaLogger.warn("Error getting darker color:", error);
         return d3.color(defaultColor(0)).darker(amount);
     }
 }
@@ -355,7 +353,7 @@ export async function drawTreemap(data) {
     // empty state on bad data is what made the treemap vanish until a manual
     // refresh. A bad call must leave the existing render untouched.
     if (!data || !data.activeWindows || !Array.isArray(data.activeWindows)) {
-        console.warn("drawTreemap: ignoring malformed data (no activeWindows array):", {
+        globalThis.TabtopiaLogger.warn("drawTreemap: ignoring malformed data (no activeWindows array):", {
             hasData: !!data,
             dataKeys: Object.keys(data || {}),
             activeWindowsType: typeof data?.activeWindows
@@ -364,13 +362,13 @@ export async function drawTreemap(data) {
     }
 
     if (data.activeWindows.length === 0) {
-        console.log("No active windows available - relying on bookmarks");
+        globalThis.TabtopiaLogger.debug("No active windows available - relying on bookmarks");
         // Do not return early, allow drawing to proceed so bookmarks are shown
     }
 
     const container = document.getElementById("treemap");
     if (!container) {
-        console.warn("Treemap container not found - cannot draw treemap");
+        globalThis.TabtopiaLogger.warn("Treemap container not found - cannot draw treemap");
         return;
     }
     const viewportHeight = window.innerHeight - 48;
@@ -466,7 +464,7 @@ export async function drawTreemap(data) {
     const currentTabs = hierarchyData.children.flatMap(window => window.children);
     const emptyCells = calculateEmptyCells(currentTabs.length);
 
-    console.log("Empty cells calculation:", {
+    globalThis.TabtopiaLogger.debug("Empty cells calculation:", {
         currentTabs: currentTabs.length,
         minimumCellCount: 4,
         emptyCells,
@@ -496,7 +494,7 @@ export async function drawTreemap(data) {
 
     treemap(root);
 
-    console.log("Treemap layout applied:", root); // Debug
+    globalThis.TabtopiaLogger.debug("Treemap layout applied:", root); // Debug
 
     // Apply colors to nodes
     const nodes = svg.selectAll(".cell")
@@ -600,7 +598,7 @@ export async function drawTreemap(data) {
 
     // Add audio indicator if tab has audio activity
     cellContent.filter(d => {
-        console.log("🔊 Checking tab:", {
+        globalThis.TabtopiaLogger.debug("🔊 Checking tab:", {
             title: d.data.title,
             audible: d.data.audible,
             isCurrentlyAudible: d.data.isCurrentlyAudible,
@@ -691,7 +689,7 @@ export async function drawTreemap(data) {
         fitTextToCell(text, d.x1 - d.x0 - 16, d.y1 - d.y0 - (d.iconSize + 44)); // Account for icon size
     });
 
-    console.log("Text adjusted to fit cell"); // Debug
+    globalThis.TabtopiaLogger.debug("Text adjusted to fit cell"); // Debug
 
     // Add after cell content creation
     nodes.filter(d => !d.data.isBookmark) // Only add close button to non-bookmarks
@@ -714,9 +712,9 @@ export async function drawTreemap(data) {
             try {
                 await chrome.tabs.remove(tabId);
                 // Let the onRemoved handler deal with the UI update
-                console.log("Tab removal requested:", tabId, event);
+                globalThis.TabtopiaLogger.debug("Tab removal requested:", tabId, event);
             } catch (error) {
-                console.error("Error removing tab:", error);
+                globalThis.TabtopiaLogger.error("Error removing tab:", error);
             }
         });
 
@@ -743,7 +741,7 @@ export async function drawTreemap(data) {
             event.stopPropagation();
             // Check if URL is valid before attempting to bookmark
             if (!d.data.url) {
-                console.warn("No URL to bookmark:", d.data);
+                globalThis.TabtopiaLogger.warn("No URL to bookmark:", d.data);
                 return;
             }
 
@@ -753,7 +751,7 @@ export async function drawTreemap(data) {
                     url: d.data.url
                 }, (result) => {
                     if (chrome.runtime.lastError) {
-                        console.error("Error creating bookmark:", chrome.runtime.lastError);
+                        globalThis.TabtopiaLogger.error("Error creating bookmark:", chrome.runtime.lastError);
                         return;
                     }
                     // Update star to filled state
@@ -762,7 +760,7 @@ export async function drawTreemap(data) {
                         .attr("stroke", "#FFD700");
                 });
             } catch (error) {
-                console.error("Failed to create bookmark:", error);
+                globalThis.TabtopiaLogger.error("Failed to create bookmark:", error);
             }
         });
 
@@ -788,7 +786,7 @@ export async function drawTreemap(data) {
         .on("click", handleNodeClick);
 
     // Add debug logging
-    console.log("Event listeners attached:", {
+    globalThis.TabtopiaLogger.debug("Event listeners attached:", {
         nodes: nodes.size(),
         withDblClick: nodes.filter(function () {
             return d3.select(this).on("dblclick");
@@ -816,12 +814,12 @@ export async function drawTreemap(data) {
         }
     });
 
-    console.log("Treemap drawn"); // Debug
+    globalThis.TabtopiaLogger.debug("Treemap drawn"); // Debug
 
     // Add event handlers right after node creation
     nodes
         .on("mouseenter.focus", function (event, d) {
-            // (Removed a per-hover console.log of the full tab-data object — with
+            // (Removed a per-hover diagnostic log of the full tab-data object — with
             //  DevTools open it serialized everything on every mouseenter, which
             //  stalled the main thread and made the hover response lag behind the
             //  cursor.)
@@ -885,7 +883,7 @@ export async function drawTreemap(data) {
     reapplySearch();
 
     // Debug logging
-    console.log("Event handlers attached:", {
+    globalThis.TabtopiaLogger.debug("Event handlers attached:", {
         nodes: nodes.size(),
         focusable: interactionState.focusableNodes.length
     });
@@ -986,7 +984,7 @@ function initializeMessageHandling() {
         if (message.action === "tabUpdated" &&
             message.changeInfo?.navigationType === "urlBarNavigation") {
 
-            console.log("URL bar navigation detected - updating treemap");
+            globalThis.TabtopiaLogger.debug("URL bar navigation detected - updating treemap");
 
             // For URL bar navigation, we want to ensure we have the latest data
             chrome.runtime.sendMessage({ action: "getInitialState" })
@@ -1003,7 +1001,7 @@ function initializeMessageHandling() {
         }
 
         // Handle other message types as before...
-        console.log("Treemap received message:", {
+        globalThis.TabtopiaLogger.debug("Treemap received message:", {
             type: message?.type,
             action: message?.action,
             hasData: !!message?.data,
@@ -1012,7 +1010,7 @@ function initializeMessageHandling() {
 
         // Handle navigation_event specifically to capture link text
         if (message.type === "navigation_event" && message.data) {
-            console.log("Link navigation detected with text:", message.data.text);
+            globalThis.TabtopiaLogger.debug("Link navigation detected with text:", message.data.text);
 
             // Store the clicked link text data in our state to preserve it
             if (!treemapState.linkTextCache) {
@@ -1059,13 +1057,13 @@ function initializeMessageHandling() {
 // Update the DOMContentLoaded handler to initialize message handling
 document.addEventListener("DOMContentLoaded", async () => {
     // Diagnostic: Log what page we're on
-    console.log("🔍 treemap.js DOMContentLoaded fired on page:", window.location.href);
-    console.log("🔍 Available elements:", document.querySelectorAll("[id]"));
+    globalThis.TabtopiaLogger.debug("🔍 treemap.js DOMContentLoaded fired on page:", window.location.href);
+    globalThis.TabtopiaLogger.debug("🔍 Available elements:", document.querySelectorAll("[id]"));
 
     // Guard: Only initialize if we're on a page with the treemap container
     const treemapContainer = document.getElementById("treemap");
     if (!treemapContainer) {
-        console.log("Treemap container not found - skipping treemap initialization on", window.location.href);
+        globalThis.TabtopiaLogger.debug("Treemap container not found - skipping treemap initialization on", window.location.href);
         return;
     }
 
@@ -1078,21 +1076,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         // handling here; it fetches fresh state on demand and doesn't depend on
         // initializeState.
         initializeMessageHandling();
-        console.log("Treemap message handling initialized");
+        globalThis.TabtopiaLogger.debug("Treemap message handling initialized");
     } catch (error) {
-        console.error("Failed to initialize treemap message handling:", error);
+        globalThis.TabtopiaLogger.error("Failed to initialize treemap message handling:", error);
     }
 });
 
 // Global debug function to refresh treemap
 window.refreshTreemapDebug = async function () {
-    console.log("🔄 Refreshing treemap with latest data...");
+    globalThis.TabtopiaLogger.debug("🔄 Refreshing treemap with latest data...");
     const response = await chrome.runtime.sendMessage({ action: "getInitialState" });
     if (response && response.data) {
-        console.log("📊 Fresh data received:", response.data);
+        globalThis.TabtopiaLogger.debug("📊 Fresh data received:", response.data);
         await drawTreemap(response.data);
     } else {
-        console.error("❌ Failed to get fresh data");
+        globalThis.TabtopiaLogger.error("❌ Failed to get fresh data");
     }
 };
 
@@ -1100,7 +1098,7 @@ window.refreshTreemapDebug = async function () {
 async function handleTabUpdated(message) {
     const { tabId, changeInfo, tab } = message;
 
-    console.log("Processing tab update:", {
+    globalThis.TabtopiaLogger.debug("Processing tab update:", {
         tabId,
         changeInfo,
         currentUrl: tab?.url,
@@ -1109,13 +1107,13 @@ async function handleTabUpdated(message) {
     });
 
     if (!treemapState.data?.activeWindows) {
-        console.warn("No state data available");
+        globalThis.TabtopiaLogger.warn("No state data available");
         return;
     }
 
     // Only process meaningful updates
     if (!changeInfo.url && !changeInfo.title && !changeInfo.favIconUrl) {
-        console.log("Skipping non-content update");
+        globalThis.TabtopiaLogger.debug("Skipping non-content update");
         return;
     }
 
@@ -1155,7 +1153,7 @@ async function handleTabUpdated(message) {
                 hasContentChange = urlChanged || titleChanged || faviconChanged;
 
                 if (hasContentChange) {
-                    console.log("Content changed:", {
+                    globalThis.TabtopiaLogger.debug("Content changed:", {
                         urlChanged,
                         titleChanged,
                         faviconChanged,
@@ -1172,7 +1170,7 @@ async function handleTabUpdated(message) {
                         lastAccessed: hasContentChange ? Date.now() : t.lastAccessed // Only update timestamp if something changed
                     };
 
-                    console.log("Updating tab in window:", {
+                    globalThis.TabtopiaLogger.debug("Updating tab in window:", {
                         windowId: window.id,
                         tabId,
                         oldUrl: t.url,
@@ -1190,7 +1188,7 @@ async function handleTabUpdated(message) {
     });
 
     if (updated && hasContentChange) {
-        console.log("Redrawing treemap after content change");
+        globalThis.TabtopiaLogger.debug("Redrawing treemap after content change");
 
         // Use debouncing to prevent multiple redraws in quick succession
         clearTimeout(updateState.debounceTimer);
@@ -1198,15 +1196,15 @@ async function handleTabUpdated(message) {
             await drawTreemap(treemapState.data);
         }, 300); // Wait 300ms before redrawing
     } else if (updated) {
-        console.log("Tab updated but no visual content change, skipping redraw");
+        globalThis.TabtopiaLogger.debug("Tab updated but no visual content change, skipping redraw");
     } else {
-        console.warn("Tab not found in any window:", tabId);
+        globalThis.TabtopiaLogger.warn("Tab not found in any window:", tabId);
     }
 }
 
 // Add a helper to log state changes
 function logStateChange(action, details) {
-    console.log("State update:", {
+    globalThis.TabtopiaLogger.debug("State update:", {
         action,
         windowCount: treemapState.data?.activeWindows?.length,
         tabCount: treemapState.getTotalTabs(),
@@ -1216,10 +1214,10 @@ function logStateChange(action, details) {
 
 // Update handleTabRemoved to be more robust
 async function handleTabRemoved(tabId, removeInfo) {
-    console.log("Tab removed:", { tabId, removeInfo });
+    globalThis.TabtopiaLogger.debug("Tab removed:", { tabId, removeInfo });
 
     if (!treemapState.data?.activeWindows) {
-        console.warn("No state data for tab removal");
+        globalThis.TabtopiaLogger.warn("No state data for tab removal");
         return;
     }
 
@@ -1235,7 +1233,7 @@ async function handleTabRemoved(tabId, removeInfo) {
     );
 
     const totalTabs = treemapState.getTotalTabs();
-    console.log("After tab removal:", { totalTabs, windows: treemapState.data.activeWindows });
+    globalThis.TabtopiaLogger.debug("After tab removal:", { totalTabs, windows: treemapState.data.activeWindows });
 
     // Update bookmark state if needed
     if (treemapState.needsBookmarks) {
@@ -1254,15 +1252,15 @@ async function handleTabRemoved(tabId, removeInfo) {
 
 // Update handleTabCreated for better state management
 async function handleTabCreated(tab) {
-    console.log("Tab created:", tab);
+    globalThis.TabtopiaLogger.debug("Tab created:", tab);
 
     if (!tab?.id) {
-        console.warn("Invalid tab data:", tab);
+        globalThis.TabtopiaLogger.warn("Invalid tab data:", tab);
         return;
     }
 
     if (!treemapState.data?.activeWindows) {
-        console.warn("State not initialized, deferring tab creation");
+        globalThis.TabtopiaLogger.warn("State not initialized, deferring tab creation");
         initializeState().then(() => handleTabCreated(tab));
         return;
     }
@@ -1294,7 +1292,7 @@ async function handleTabCreated(tab) {
     // Search indexing happens inside drawTreemap below. (The old indexNode()
     // call here referenced a function that was never defined, so this handler
     // threw before ever redrawing.)
-    console.log("Tab added to state:", {
+    globalThis.TabtopiaLogger.debug("Tab added to state:", {
         tabId: tab.id,
         windowId: tab.windowId,
         totalTabs: treemapState.getTotalTabs()
@@ -1503,7 +1501,7 @@ async function fillEmptyCellsWithBookmarks(emptyCells) {
     const bookmarks = await fetchRecentBookmarks();
     const randomizedBookmarks = shuffleArray([...bookmarks]);
 
-    console.log(`Filling ${emptyCells} empty cells with random bookmarks from ${bookmarks.length} total`);
+    globalThis.TabtopiaLogger.debug(`Filling ${emptyCells} empty cells with random bookmarks from ${bookmarks.length} total`);
 
     return {
         name: "Window bookmark",
@@ -1523,32 +1521,32 @@ async function fillEmptyCellsWithBookmarks(emptyCells) {
 }
 
 async function handleWindowRemoved(windowId) {
-    console.log("Window removal detected:", {
+    globalThis.TabtopiaLogger.debug("Window removal detected:", {
         windowId,
         currentWindows: treemapState.data?.activeWindows?.length,
         windowsList: treemapState.data?.activeWindows?.map(w => w.id)
     });
 
     if (!treemapState.data?.activeWindows) {
-        console.warn("No state data for window removal");
+        globalThis.TabtopiaLogger.warn("No state data for window removal");
         return;
     }
 
     // Remove the window
     treemapState.data.activeWindows = treemapState.data.activeWindows.filter(w => w.id !== windowId);
 
-    console.log("After window removal:", {
+    globalThis.TabtopiaLogger.debug("After window removal:", {
         remainingWindows: treemapState.data.activeWindows.length,
         windowsList: treemapState.data.activeWindows.map(w => w.id)
     });
 
     // If we still have windows, update the treemap
     if (treemapState.data.activeWindows.length > 0) {
-        console.log("Updating treemap with remaining windows");
+        globalThis.TabtopiaLogger.debug("Updating treemap with remaining windows");
         await drawTreemap(treemapState.data);
     } else {
         // Clear treemap if no windows remain (but keep state)
-        console.log("No remaining windows, attempting to draw bookmarks");
+        globalThis.TabtopiaLogger.debug("No remaining windows, attempting to draw bookmarks");
         await drawTreemap(treemapState.data);
     }
 }
@@ -1556,7 +1554,7 @@ async function handleWindowRemoved(windowId) {
 function showEmptyState() {
     const container = document.getElementById("treemap");
     if (!container) {
-        console.warn("Treemap container not found - cannot show empty state");
+        globalThis.TabtopiaLogger.warn("Treemap container not found - cannot show empty state");
         return;
     }
     d3.select("#treemap").selectAll("*").remove();
@@ -1582,7 +1580,7 @@ function showEmptyState() {
         .attr("class", "refresh-button")
         .style("cursor", "pointer")
         .on("click", () => {
-            console.log("Manually refreshing treemap...");
+            globalThis.TabtopiaLogger.debug("Manually refreshing treemap...");
             d3.select(".refresh-button").style("opacity", 0.5); // Feedback
             initializeState();
         });
@@ -1615,7 +1613,7 @@ async function initializeTreemap() {
 
     // Subscribe to changes
     browserState.subscribe(async (update) => {
-        console.log("State update received:", update);
+        globalThis.TabtopiaLogger.debug("State update received:", update);
 
         // Request fresh data and update the visualization
         const freshData = await browserState.getTreemapData();
@@ -1635,7 +1633,7 @@ function handleNodeClick(event, d) {
             fetchRecentHistory(5)
         ]).then(([bookmarks, history]) => {
             // Pass both the data and the fetched bookmarks and history
-            console.log("Passing to displayReadout", nodeData, bookmarks, history);
+            globalThis.TabtopiaLogger.debug("Passing to displayReadout", nodeData, bookmarks, history);
             displayReadout(nodeData, bookmarks, history);
 
             // Open the URL if it's a real tab
@@ -1644,7 +1642,7 @@ function handleNodeClick(event, d) {
                 chrome.windows.update(nodeData.windowId, { focused: true });
             }
         }).catch(error => {
-            console.error("Error fetching bookmarks or history:", error);
+            globalThis.TabtopiaLogger.error("Error fetching bookmarks or history:", error);
         });
     }
 }
@@ -1735,7 +1733,7 @@ function initDragDrop() {
  * @param {HTMLElement} node - DOM element being dragged
  */
 function dragStarted(event, d, node) {
-    console.log("Drag started for:", d);
+    globalThis.TabtopiaLogger.debug("Drag started for:", d);
 
     // Extract tab ID and window ID
     let tabId = null;
@@ -1746,7 +1744,7 @@ function dragStarted(event, d, node) {
     const windowId = d && d.data ? d.data.windowId : null;
 
     if (!tabId || !windowId) {
-        console.log("Missing tab or window ID, can't start drag");
+        globalThis.TabtopiaLogger.debug("Missing tab or window ID, can't start drag");
         return;
     }
 
@@ -1783,7 +1781,7 @@ function dragStarted(event, d, node) {
             }
         });
 
-    console.log("Drag started successfully");
+    globalThis.TabtopiaLogger.debug("Drag started successfully");
 }
 
 // Improved dragging function with better tab cell detection
@@ -1828,14 +1826,14 @@ function dragging(event, d, node) {
         // Check for direct data-window-id attribute first
         if (current.hasAttribute && current.hasAttribute("data-window-id")) {
             targetWindowId = parseInt(current.getAttribute("data-window-id"), 10);
-            console.log(`Found target directly with data-window-id: ${targetWindowId}`);
+            globalThis.TabtopiaLogger.debug(`Found target directly with data-window-id: ${targetWindowId}`);
             break;
         }
 
         // Also check for data-windowid attribute for compatibility
         if (current.hasAttribute && current.hasAttribute("data-windowid")) {
             targetWindowId = parseInt(current.getAttribute("data-windowid"), 10);
-            console.log(`Found target with data-windowid: ${targetWindowId}`);
+            globalThis.TabtopiaLogger.debug(`Found target with data-windowid: ${targetWindowId}`);
             break;
         }
 
@@ -1844,7 +1842,7 @@ function dragging(event, d, node) {
             const cellData = d3.select(current).datum();
             if (cellData && cellData.data && cellData.data.windowId) {
                 targetWindowId = parseInt(cellData.data.windowId, 10);
-                console.log(`Found target from cell D3 data: ${targetWindowId}`);
+                globalThis.TabtopiaLogger.debug(`Found target from cell D3 data: ${targetWindowId}`);
                 break;
             }
         }
@@ -1877,7 +1875,7 @@ function dragging(event, d, node) {
                 timestamp: Date.now()
             };
 
-            console.log(`Valid drop target: Window ${targetWindowId}`);
+            globalThis.TabtopiaLogger.debug(`Valid drop target: Window ${targetWindowId}`);
         }
     } else {
         // Make the sticky target behavior MORE sticky - increase duration to 800ms
@@ -1895,7 +1893,7 @@ function dragging(event, d, node) {
 
             if (lastValidTarget.element) {
                 d3.select(lastValidTarget.element).classed("drop-target-active", true);
-                console.log(`Using sticky target: Window ${lastValidTarget.windowId}`);
+                globalThis.TabtopiaLogger.debug(`Using sticky target: Window ${lastValidTarget.windowId}`);
             }
         }
     }
@@ -1936,14 +1934,14 @@ function dragEnded(event, d, node) {
             // Check data-window-id attribute first
             if (current.hasAttribute && current.hasAttribute("data-window-id")) {
                 finalTargetWindowId = parseInt(current.getAttribute("data-window-id"), 10);
-                console.log(`Final drop directly found window ID: ${finalTargetWindowId}`);
+                globalThis.TabtopiaLogger.debug(`Final drop directly found window ID: ${finalTargetWindowId}`);
                 break;
             }
 
             // Also check data-windowid
             if (current.hasAttribute && current.hasAttribute("data-windowid")) {
                 finalTargetWindowId = parseInt(current.getAttribute("data-windowid"), 10);
-                console.log(`Final drop found windowid: ${finalTargetWindowId}`);
+                globalThis.TabtopiaLogger.debug(`Final drop found windowid: ${finalTargetWindowId}`);
                 break;
             }
 
@@ -1954,7 +1952,7 @@ function dragEnded(event, d, node) {
     // If we didn't find anything directly, use the last stored dropTarget
     if (!finalTargetWindowId && draggedTab.dropTarget && draggedTab.dropTarget.windowId) {
         finalTargetWindowId = parseInt(draggedTab.dropTarget.windowId, 10);
-        console.log(`Using stored dropTarget window ID: ${finalTargetWindowId}`);
+        globalThis.TabtopiaLogger.debug(`Using stored dropTarget window ID: ${finalTargetWindowId}`);
     }
 
     // If still nothing, try lastValidTarget as final fallback
@@ -1962,27 +1960,27 @@ function dragEnded(event, d, node) {
         const timeSinceLastValid = Date.now() - (lastValidTarget.timestamp || 0);
         if (timeSinceLastValid < 1000) { // Only use if recent (within last second)
             finalTargetWindowId = parseInt(lastValidTarget.windowId, 10);
-            console.log(`Using lastValidTarget as fallback: ${finalTargetWindowId}`);
+            globalThis.TabtopiaLogger.debug(`Using lastValidTarget as fallback: ${finalTargetWindowId}`);
         }
     }
 
     // Log the final decision
-    console.log(`Final drop decision - Source: ${draggedTab.windowId}, Target: ${finalTargetWindowId}`);
+    globalThis.TabtopiaLogger.debug(`Final drop decision - Source: ${draggedTab.windowId}, Target: ${finalTargetWindowId}`);
 
     // Only proceed if we have a valid target different from source
     if (finalTargetWindowId && finalTargetWindowId !== draggedTab.windowId) {
         const tabId = draggedTab.id;
 
-        console.log(`Moving tab ${tabId} to window ${finalTargetWindowId}`);
+        globalThis.TabtopiaLogger.debug(`Moving tab ${tabId} to window ${finalTargetWindowId}`);
 
         chrome.tabs.move(tabId, { windowId: finalTargetWindowId, index: -1 }, function (movedTab) {
             if (chrome.runtime.lastError) {
-                console.error("Move failed:", chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.error("Move failed:", chrome.runtime.lastError);
                 showNotification("Failed to move tab: " + chrome.runtime.lastError.message, "error");
                 return;
             }
 
-            console.log("Tab moved successfully:", movedTab);
+            globalThis.TabtopiaLogger.debug("Tab moved successfully:", movedTab);
             showNotification("Tab moved successfully", "success");
 
             // Store the moved tab ID in sessionStorage to focus after reload
@@ -1994,7 +1992,7 @@ function dragEnded(event, d, node) {
             }, 500);
         });
     } else {
-        console.log("No valid drop target found or source and target window are the same");
+        globalThis.TabtopiaLogger.debug("No valid drop target found or source and target window are the same");
     }
 
     // Clean up
@@ -2019,14 +2017,14 @@ function setupTabMoveListener() {
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Listen for tab movement notifications
         if (message.action === "tabMoved") {
-            console.log("Tab move detected in UI:", message);
+            globalThis.TabtopiaLogger.debug("Tab move detected in UI:", message);
 
             // Refresh the data and redraw the treemap
             refreshTreemapAfterTabMove(message.tabId, message.tab.windowId);
         }
     });
 
-    console.log("Tab move listener initialized");
+    globalThis.TabtopiaLogger.debug("Tab move listener initialized");
 }
 
 // Call this during initialization
@@ -2036,16 +2034,16 @@ setupTabMoveListener();
 
 // Replace or update your existing fetchDataAndBuildTreemap function
 function fetchDataAndBuildTreemap() {
-    console.log("Fetching fresh data for treemap");
+    globalThis.TabtopiaLogger.debug("Fetching fresh data for treemap");
 
     // Get fresh data from background page
     chrome.runtime.sendMessage({ action: "getTreemapData" }, (response) => {
         if (chrome.runtime.lastError) {
-            console.error("Error fetching treemap data:", chrome.runtime.lastError);
+            globalThis.TabtopiaLogger.error("Error fetching treemap data:", chrome.runtime.lastError);
             return;
         }
 
-        console.log("Received fresh treemap data:", response);
+        globalThis.TabtopiaLogger.debug("Received fresh treemap data:", response);
 
         // Draw treemap with new data
         if (response && response.data) {
@@ -2056,23 +2054,23 @@ function fetchDataAndBuildTreemap() {
 
 // Update your moveTabToWindow function to handle the update better
 function moveTabToWindow(tabId, windowId) {
-    console.log(`Moving tab ${tabId} to window ${windowId}`);
+    globalThis.TabtopiaLogger.debug(`Moving tab ${tabId} to window ${windowId}`);
 
     chrome.tabs.move(tabId, { windowId, index: -1 })
         .then(tab => {
-            console.log("Tab moved successfully:", tab);
+            globalThis.TabtopiaLogger.debug("Tab moved successfully:", tab);
             showNotification("Tab moved successfully", "success");
 
             // No need to manually refresh - the event listener will handle it
         })
         .catch(error => {
-            console.error("Error moving tab:", error);
+            globalThis.TabtopiaLogger.error("Error moving tab:", error);
             showNotification("Failed to move tab: " + error.message, "error");
         });
 }
 
 function refreshTreemapAfterTabMove(tabId, newWindowId) {
-    console.log(`Refreshing treemap after moving tab ${tabId} to window ${newWindowId}`);
+    globalThis.TabtopiaLogger.debug(`Refreshing treemap after moving tab ${tabId} to window ${newWindowId}`);
 
     // Show loading indicator
     const loadingIndicator = document.createElement("div");
@@ -2108,7 +2106,7 @@ function focusMovedTabAfterReload() {
 
     if (!tabIdToFocus) return; // Nothing to focus
 
-    console.log(`Looking for tab ${tabIdToFocus} to focus after move`);
+    globalThis.TabtopiaLogger.debug(`Looking for tab ${tabIdToFocus} to focus after move`);
 
     // Clear the storage so we don't focus again on next reload
     sessionStorage.removeItem("focusTabAfterMove");
@@ -2125,13 +2123,13 @@ function focusMovedTabAfterReload() {
 
             if (nodeTabId === tabIdToFocus) {
                 foundNode = { node: this, data: d };
-                console.log("Found moved tab element:", this);
+                globalThis.TabtopiaLogger.debug("Found moved tab element:", this);
                 return;
             }
         });
 
         if (foundNode) {
-            console.log("Found moved tab, focusing:", foundNode);
+            globalThis.TabtopiaLogger.debug("Found moved tab, focusing:", foundNode);
 
             // Focus the node using your existing focus function
             focusNode(foundNode.node, foundNode.data);
@@ -2174,7 +2172,7 @@ function focusMovedTabAfterReload() {
                 foundNode.node.style.opacity = "1";
             }, 3000);
         } else {
-            console.log(`Could not find moved tab ${tabIdToFocus} in the treemap`);
+            globalThis.TabtopiaLogger.debug(`Could not find moved tab ${tabIdToFocus} in the treemap`);
         }
     }, 800); // Longer delay to ensure DOM is ready
 }
@@ -2301,7 +2299,7 @@ function createLetterFaviconForURL(url) {
 
         return createLetterFaviconSVG(letter, color, textColor);
     } catch (error) {
-        console.warn("Error creating letter favicon:", error);
+        globalThis.TabtopiaLogger.warn("Error creating letter favicon:", error);
         return createPlaceholderFavicon("?");
     }
 }

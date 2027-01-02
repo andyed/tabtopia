@@ -61,20 +61,20 @@ const GLOBAL_DISABLE_DURATION = 600000; // 10 minutes
 // Allow manual re-enable via console for testing
 window.enableSummarizer = function () {
     globalSummarizerDisabled = false;
-    console.log("🔄 Summarizer manually re-enabled for testing");
+    globalThis.TabtopiaLogger.debug("🔄 Summarizer manually re-enabled for testing");
     updateSummarizerStatus();
 };
 
 window.disableSummarizer = function () {
     globalSummarizerDisabled = true;
-    console.log("🚫 Summarizer manually disabled");
+    globalThis.TabtopiaLogger.debug("🚫 Summarizer manually disabled");
     updateSummarizerStatus();
 };
 
 // Show summarizer status to users
 function updateSummarizerStatus() {
     const status = globalSummarizerDisabled ? "DISABLED (prevents crashes)" : "ENABLED";
-    console.log(`📊 Summarizer Status: ${status}`);
+    globalThis.TabtopiaLogger.debug(`📊 Summarizer Status: ${status}`);
 }
 
 // Show initial status
@@ -83,7 +83,7 @@ updateSummarizerStatus();
 // EMERGENCY: Global error handler to prevent app crashes
 window.addEventListener("error", function (event) {
     if (event.error && event.error.message && event.error.message.includes("summarizer")) {
-        console.error("🚨 Summarizer-related error caught, disabling API:", event.error);
+        globalThis.TabtopiaLogger.error("🚨 Summarizer-related error caught, disabling API:", event.error);
         globalSummarizerDisabled = true;
         updateSummarizerStatus();
         event.preventDefault();
@@ -93,7 +93,7 @@ window.addEventListener("error", function (event) {
 
 window.addEventListener("unhandledrejection", function (event) {
     if (event.reason && String(event.reason).toLowerCase().includes("summarizer")) {
-        console.error("🚨 Summarizer-related promise rejection caught, disabling API:", event.reason);
+        globalThis.TabtopiaLogger.error("🚨 Summarizer-related promise rejection caught, disabling API:", event.reason);
         globalSummarizerDisabled = true;
         updateSummarizerStatus();
         event.preventDefault();
@@ -110,9 +110,9 @@ if (typeof window !== "undefined" && window.summarizerCrashState) {
         get() { return window.summarizerCrashState.crashCount; }
     });
 
-    console.log("✅ Connected to global crash suppression system");
+    globalThis.TabtopiaLogger.debug("✅ Connected to global crash suppression system");
 } else {
-    console.warn("⚠️ Global crash suppression not available, using local fallback");
+    globalThis.TabtopiaLogger.warn("⚠️ Global crash suppression not available, using local fallback");
 }
 
 // Utility function to extract and clean words from a URL for better search recall
@@ -146,7 +146,7 @@ function extractWordsFromUrl(url) {
 
         return expandedParts;
     } catch (e) {
-        console.log("Error extracting words from URL:", e);
+        globalThis.TabtopiaLogger.debug("Error extracting words from URL:", e);
         return [];
     }
 }
@@ -161,7 +161,7 @@ function getDomain(url) {
         const parsedUrl = new URL(url);
         return parsedUrl.hostname;
     } catch (e) {
-        console.warn("Invalid URL:", url);
+        globalThis.TabtopiaLogger.warn("Invalid URL:", url);
         return "Unknown";
     }
 }
@@ -218,10 +218,10 @@ async function searchBookmarksForTab(url) {
             }
         });
 
-        console.log("Bookmarks for domain:", domain, filteredBookmarks);
+        globalThis.TabtopiaLogger.debug("Bookmarks for domain:", domain, filteredBookmarks);
         return filteredBookmarks;
     } catch (error) {
-        console.error("Error searching bookmarks for domain:", url, error);
+        globalThis.TabtopiaLogger.error("Error searching bookmarks for domain:", url, error);
         return [];
     }
 }
@@ -252,20 +252,20 @@ async function searchHistoryForTab(url) {
             }
         });
 
-        console.log("History for domain:", domain, filteredHistory);
+        globalThis.TabtopiaLogger.debug("History for domain:", domain, filteredHistory);
         return filteredHistory;
     } catch (error) {
-        console.error("Error searching history for domain:", url, error);
+        globalThis.TabtopiaLogger.error("Error searching history for domain:", url, error);
         return [];
     }
 }
 
 async function getTabContent(url) {
     try {
-        console.log("🔍 Starting content extraction for:", url);
+        globalThis.TabtopiaLogger.debug("🔍 Starting content extraction for:", url);
 
         if (url.startsWith("chrome://") || url.startsWith("chrome-extension://") || url.startsWith("file://")) {
-            console.log("⏭️ Skipping content extraction for restricted URL:", url);
+            globalThis.TabtopiaLogger.debug("⏭️ Skipping content extraction for restricted URL:", url);
             return null;
         }
 
@@ -273,15 +273,15 @@ async function getTabContent(url) {
         try {
             const workerContent = await getContentFromWorker(url);
             if (workerContent && workerContent.length > 50) {
-                console.log(`✅ Worker extracted ${workerContent.length} characters for ${url}`);
+                globalThis.TabtopiaLogger.debug(`✅ Worker extracted ${workerContent.length} characters for ${url}`);
                 return workerContent;
             }
         } catch (workerError) {
-            console.warn("🔧 Worker extraction failed, trying direct approach:", workerError.message);
+            globalThis.TabtopiaLogger.warn("🔧 Worker extraction failed, trying direct approach:", workerError.message);
         }
 
         // **FALLBACK: Try direct content script approach**
-        console.log("📄 Trying direct content script approach for:", url);
+        globalThis.TabtopiaLogger.debug("📄 Trying direct content script approach for:", url);
 
         // Try multiple strategies to find the tab
         let tabs = await chrome.tabs.query({ url });
@@ -301,29 +301,27 @@ async function getTabContent(url) {
                 });
 
                 if (tabs.length > 0) {
-                    console.log(`🔍 Found ${tabs.length} tabs for domain ${domain}, using first match`);
+                    globalThis.TabtopiaLogger.debug(`🔍 Found ${tabs.length} tabs for domain ${domain}, using first match`);
                 }
             } catch (e) {
-                console.warn("Error in domain-based tab search:", e);
+                globalThis.TabtopiaLogger.warn("Error in domain-based tab search:", e);
             }
         }
 
         if (!tabs || tabs.length === 0) {
-            console.log("📚 No matching tab found for URL, trying metadata extraction:", url);
+            globalThis.TabtopiaLogger.debug("📚 No matching tab found for URL, trying metadata extraction:", url);
             return await getContentFromMetadata(url);
         }
 
         try {
             const tab = tabs[0];
-            console.log("🎯 Targeting tab for content extraction:", tab.id, tab.url);
+            globalThis.TabtopiaLogger.debug("🎯 Targeting tab for content extraction:", tab.id, tab.url);
 
             // Enhanced content extraction script
             const results = await chrome.scripting.executeScript({
                 target: { tabId: tab.id },
                 func: () => {
                     try {
-                        console.log("📄 Content script executing in tab");
-
                         // Multiple extraction strategies
                         let content = "";
 
@@ -338,15 +336,12 @@ async function getTabContent(url) {
                             const element = document.querySelector(selector);
                             if (element && element.innerText.trim().length > 200) {
                                 content = element.innerText.trim();
-                                console.log(`✅ Found content via ${selector}: ${content.length} chars`);
                                 break;
                             }
                         }
 
                         // Strategy 2: Fallback to body with filtering
                         if (!content && document.body) {
-                            console.log("📝 Trying body traversal");
-
                             const walker = document.createTreeWalker(
                                 document.body,
                                 NodeFilter.SHOW_TEXT,
@@ -386,25 +381,20 @@ async function getTabContent(url) {
                             }
 
                             content = textContent.trim();
-                            console.log(`📝 Body traversal found ${content.length} chars from ${counter} nodes`);
                         }
 
                         // Strategy 3: Get page title and meta description as fallback
                         if (!content || content.length < 100) {
-                            console.log("🏷️ Trying metadata extraction");
-
                             const title = document.title || "";
                             const metaDesc = document.querySelector("meta[name=\"description\"]")?.content || "";
                             const h1 = document.querySelector("h1")?.innerText || "";
 
                             content = [title, h1, metaDesc].filter(Boolean).join(". ");
-                            console.log(`🏷️ Metadata extraction: ${content.length} chars`);
                         }
 
                         return content || null;
 
                     } catch (err) {
-                        console.error("💥 Content extraction error:", err);
                         return null;
                     }
                 }
@@ -413,19 +403,19 @@ async function getTabContent(url) {
             const extractedContent = results?.[0]?.result;
 
             if (extractedContent && extractedContent.trim().length > 50) {
-                console.log(`✅ Direct extraction successful: ${extractedContent.length} characters from ${url}`);
+                globalThis.TabtopiaLogger.debug(`✅ Direct extraction successful: ${extractedContent.length} characters from ${url}`);
                 return extractedContent;
             } else {
-                console.log(`⚠️ Direct extraction insufficient (${extractedContent?.length || 0} chars), trying metadata fallback`);
+                globalThis.TabtopiaLogger.debug(`⚠️ Direct extraction insufficient (${extractedContent?.length || 0} chars), trying metadata fallback`);
                 return await getContentFromMetadata(url);
             }
 
         } catch (scriptError) {
-            console.warn("🚫 Content script injection failed:", scriptError.message);
+            globalThis.TabtopiaLogger.warn("🚫 Content script injection failed:", scriptError.message);
             return await getContentFromMetadata(url);
         }
     } catch (error) {
-        console.error("💥 Error in getTabContent:", error);
+        globalThis.TabtopiaLogger.error("💥 Error in getTabContent:", error);
         return await getContentFromMetadata(url);
     }
 }
@@ -433,7 +423,7 @@ async function getTabContent(url) {
 // Enhanced content extraction using background worker
 async function getContentFromWorker(url) {
     try {
-        console.log("🔧 Requesting content extraction from background worker for:", url);
+        globalThis.TabtopiaLogger.debug("🔧 Requesting content extraction from background worker for:", url);
 
         const response = await chrome.runtime.sendMessage({
             action: "extractContent",
@@ -441,15 +431,15 @@ async function getContentFromWorker(url) {
         });
 
         if (response && response.success && response.content) {
-            console.log(`✅ Worker extracted ${response.content.length} characters for ${url}`);
+            globalThis.TabtopiaLogger.debug(`✅ Worker extracted ${response.content.length} characters for ${url}`);
             return response.content;
         } else {
-            console.log(`⚠️ Worker extraction failed: ${response?.error || "Unknown error"}`);
+            globalThis.TabtopiaLogger.debug(`⚠️ Worker extraction failed: ${response?.error || "Unknown error"}`);
             return null;
         }
 
     } catch (error) {
-        console.error("💥 Error communicating with background worker:", error);
+        globalThis.TabtopiaLogger.error("💥 Error communicating with background worker:", error);
         return null;
     }
 }
@@ -457,7 +447,7 @@ async function getContentFromWorker(url) {
 // Enhanced metadata-based content extraction
 async function getContentFromMetadata(url) {
     try {
-        console.log("Attempting metadata-based content extraction for:", url);
+        globalThis.TabtopiaLogger.debug("Attempting metadata-based content extraction for:", url);
 
         // Get history data for this URL
         const historyItems = await chrome.history.search({
@@ -516,7 +506,7 @@ async function getContentFromMetadata(url) {
             content += `This is a page from ${domain}. `;
 
         } catch (e) {
-            console.warn("Error parsing URL for metadata:", e);
+            globalThis.TabtopiaLogger.warn("Error parsing URL for metadata:", e);
         }
 
         // If we still have minimal content, create a more descriptive fallback
@@ -532,11 +522,11 @@ async function getContentFromMetadata(url) {
             }
         }
 
-        console.log(`📄 Generated metadata-based content (${content.length} chars):`, content.substring(0, 100) + "...");
+        globalThis.TabtopiaLogger.debug(`📄 Generated metadata-based content (${content.length} chars):`, content.substring(0, 100) + "...");
         return content.trim();
 
     } catch (error) {
-        console.error("Error in metadata extraction:", error);
+        globalThis.TabtopiaLogger.error("Error in metadata extraction:", error);
         // Final fallback - return something that won't get filtered out
         const domain = getDomain(url);
         return `This is a webpage from ${domain} that contains content that could not be directly extracted due to technical limitations, but likely contains relevant information about the topic or subject matter of the site.`;
@@ -560,19 +550,19 @@ export function getCachedSummaryEntry(url) {
  */
 export function addToSummaryQueue(url) {
     if (!url || typeof url !== "string") {
-        console.warn("Invalid URL provided to summary queue:", url);
+        globalThis.TabtopiaLogger.warn("Invalid URL provided to summary queue:", url);
         return false;
     }
 
     // Check if summarizer is globally disabled (but allow queue addition for fallbacks)
     if (globalSummarizerDisabled) {
-        console.log("ℹ️ Summarizer disabled - will use fallback for:", url);
+        globalThis.TabtopiaLogger.debug("ℹ️ Summarizer disabled - will use fallback for:", url);
         // Still add to queue, but processSummaryQueue will use fallbacks
     }
 
     // Check if already in queue
     if (summaryQueue.has(url)) {
-        console.log(`⏭️ URL already in queue: ${url}`);
+        globalThis.TabtopiaLogger.debug(`⏭️ URL already in queue: ${url}`);
         return false;
     }
 
@@ -583,13 +573,13 @@ export function addToSummaryQueue(url) {
         && cached.source !== "chrome-ai"
         && Boolean(navigator.userActivation?.isActive);
     if (cached && !canUpgradeFallback) {
-        console.log(`⏭️ URL already cached: ${url}`);
+        globalThis.TabtopiaLogger.debug(`⏭️ URL already cached: ${url}`);
         return false;
     }
 
     // Check queue size limit
     if (summaryQueue.size >= QUEUE_CONFIG.MAX_QUEUE_SIZE) {
-        console.warn(`⚠️ Queue full (${summaryQueue.size}/${QUEUE_CONFIG.MAX_QUEUE_SIZE}), dropping oldest item`);
+        globalThis.TabtopiaLogger.warn(`⚠️ Queue full (${summaryQueue.size}/${QUEUE_CONFIG.MAX_QUEUE_SIZE}), dropping oldest item`);
         // Remove oldest item (first in Set)
         const firstItem = summaryQueue.values().next().value;
         summaryQueue.delete(firstItem);
@@ -597,12 +587,12 @@ export function addToSummaryQueue(url) {
 
     // Add to queue
     summaryQueue.add(url);
-    console.log(`📋 Added to queue: ${url} (${summaryQueue.size}/${QUEUE_CONFIG.MAX_QUEUE_SIZE})`);
+    globalThis.TabtopiaLogger.debug(`📋 Added to queue: ${url} (${summaryQueue.size}/${QUEUE_CONFIG.MAX_QUEUE_SIZE})`);
 
     // Trigger processing if not already running
     if (!isProcessingQueue) {
         setTimeout(() => {
-            processSummaryQueue().catch(console.error);
+            processSummaryQueue().catch(globalThis.TabtopiaLogger.error);
         }, 100); // Small delay to batch multiple additions
     }
 
@@ -628,7 +618,7 @@ export function getQueueStats() {
 export function clearSummaryQueue() {
     const size = summaryQueue.size;
     summaryQueue.clear();
-    console.log(`🗑️ Cleared summary queue (${size} items)`);
+    globalThis.TabtopiaLogger.debug(`🗑️ Cleared summary queue (${size} items)`);
 }
 
 /**
@@ -639,7 +629,7 @@ export function resetSummarizerCrashCounter() {
     lastCrashTime = 0;
     globalSummarizerDisabled = false;
     crashMessageCount = 0;
-    console.log("🔄 Summarizer crash counter and global disable state reset");
+    globalThis.TabtopiaLogger.debug("🔄 Summarizer crash counter and global disable state reset");
 }
 
 /**
@@ -670,7 +660,7 @@ export function getSummarizerStatus() {
  * @param {boolean} notifyState - Whether to notify the state system to clear summaries
  */
 export function flushSummaryCache(notifyState = true) {
-    console.log("Flushing summary cache");
+    globalThis.TabtopiaLogger.debug("Flushing summary cache");
 
     // Clear the in-memory cache
     summaryCache.clear();
@@ -681,9 +671,9 @@ export function flushSummaryCache(notifyState = true) {
     // Clear persisted nano summaries from storage
     chrome.storage.local.remove(["nanoSummaries"], () => {
         if (chrome.runtime.lastError) {
-            console.error("Error clearing nano summaries from storage:", chrome.runtime.lastError);
+            globalThis.TabtopiaLogger.error("Error clearing nano summaries from storage:", chrome.runtime.lastError);
         } else {
-            console.log("✅ Cleared nano summaries from storage");
+            globalThis.TabtopiaLogger.debug("✅ Cleared nano summaries from storage");
         }
     });
 
@@ -730,10 +720,10 @@ async function persistSummaryToStorage(url, summary, source) {
 
         // Save back to storage
         await chrome.storage.local.set({ nanoSummaries: summaries });
-        console.log(`✅ Persisted nano summary for ${url}`);
+        globalThis.TabtopiaLogger.debug(`✅ Persisted nano summary for ${url}`);
 
     } catch (error) {
-        console.error("Error persisting nano summary:", error);
+        globalThis.TabtopiaLogger.error("Error persisting nano summary:", error);
     }
 }
 
@@ -746,7 +736,7 @@ export async function loadNanoSummariesFromStorage() {
         const result = await chrome.storage.local.get(["nanoSummaries"]);
         const summaries = result.nanoSummaries || {};
 
-        console.log(`Loading ${Object.keys(summaries).length} nano summaries from storage...`);
+        globalThis.TabtopiaLogger.debug(`Loading ${Object.keys(summaries).length} nano summaries from storage...`);
 
         // Add to in-memory cache
         Object.entries(summaries).forEach(([url, data]) => {
@@ -765,10 +755,10 @@ export async function loadNanoSummariesFromStorage() {
             }
         });
 
-        console.log(`✅ Loaded ${Object.keys(summaries).length} nano summaries from storage`);
+        globalThis.TabtopiaLogger.debug(`✅ Loaded ${Object.keys(summaries).length} nano summaries from storage`);
 
     } catch (error) {
-        console.error("Error loading nano summaries from storage:", error);
+        globalThis.TabtopiaLogger.error("Error loading nano summaries from storage:", error);
     }
 }
 
@@ -782,11 +772,11 @@ function normalizePersistedSummarySource(source) {
 // Generate a fallback summary based on URL structure and visit metrics
 async function generateVisitMetricFallback(url) {
     try {
-        console.log("Generating fallback summary for:", url);
+        globalThis.TabtopiaLogger.debug("Generating fallback summary for:", url);
 
         // Extract meaningful words from the URL
         const urlWords = extractWordsFromUrl(url);
-        console.log("Extracted URL words:", urlWords);
+        globalThis.TabtopiaLogger.debug("Extracted URL words:", urlWords);
 
         // Get history metrics for this URL/domain
         const historyItems = await searchHistoryForTab(url);
@@ -842,7 +832,7 @@ async function generateVisitMetricFallback(url) {
 
         return summary;
     } catch (error) {
-        console.error("Error generating fallback summary:", error);
+        globalThis.TabtopiaLogger.error("Error generating fallback summary:", error);
         return "Page content not available for summarization";
     }
 }
@@ -857,19 +847,19 @@ async function visitFallbackResult(url) {
 // Enhanced queue processing with rate limiting and error recovery
 export async function processSummaryQueue() {
     if (isProcessingQueue) {
-        console.log("Queue processing already in progress, skipping...");
+        globalThis.TabtopiaLogger.debug("Queue processing already in progress, skipping...");
         return;
     }
 
     // If summarizer is globally disabled, process queue with fallbacks only
     if (globalSummarizerDisabled) {
-        console.log("ℹ️ Summarizer disabled - processing queue with fallbacks only");
+        globalThis.TabtopiaLogger.debug("ℹ️ Summarizer disabled - processing queue with fallbacks only");
     }
 
     isProcessingQueue = true;
     queueProcessingStats.isActive = true;
 
-    console.log(`🔄 Starting queue processing with ${summaryQueue.size} items`);
+    globalThis.TabtopiaLogger.debug(`🔄 Starting queue processing with ${summaryQueue.size} items`);
 
     try {
         // Don't clear the queue immediately - process items one by one
@@ -879,7 +869,7 @@ export async function processSummaryQueue() {
         for (let i = 0; i < urls.length; i += QUEUE_CONFIG.MAX_CONCURRENT) {
             const batch = urls.slice(i, i + QUEUE_CONFIG.MAX_CONCURRENT);
 
-            console.log(`Processing batch ${Math.floor(i / QUEUE_CONFIG.MAX_CONCURRENT) + 1}: ${batch.length} URLs`);
+            globalThis.TabtopiaLogger.debug(`Processing batch ${Math.floor(i / QUEUE_CONFIG.MAX_CONCURRENT) + 1}: ${batch.length} URLs`);
 
             // Process batch concurrently but with individual error handling
             const batchPromises = batch.map(async (url) => {
@@ -894,17 +884,17 @@ export async function processSummaryQueue() {
                         && cached.source !== "chrome-ai"
                         && Boolean(navigator.userActivation?.isActive);
                     if (cached && !canUpgradeFallback) {
-                        console.log(`⏭️ Skipping ${url} - already cached`);
+                        globalThis.TabtopiaLogger.debug(`⏭️ Skipping ${url} - already cached`);
                         return;
                     }
 
                     // Skip chrome URLs
                     if (url.startsWith("chrome://") || url.startsWith("chrome-extension://")) {
-                        console.log(`⏭️ Skipping chrome URL: ${url}`);
+                        globalThis.TabtopiaLogger.debug(`⏭️ Skipping chrome URL: ${url}`);
                         return;
                     }
 
-                    console.log(`📝 Generating summary for: ${url}`);
+                    globalThis.TabtopiaLogger.debug(`📝 Generating summary for: ${url}`);
                     const generated = await summarizeUrl(url);
 
                     if (generated?.summary) {
@@ -912,16 +902,16 @@ export async function processSummaryQueue() {
                         queueProcessingStats.totalProcessed++;
                         queueProcessingStats.lastProcessed = Date.now();
 
-                        console.log(`✅ Summary generated for: ${url}`);
+                        globalThis.TabtopiaLogger.debug(`✅ Summary generated for: ${url}`);
 
                         // Update current readout if it's showing this URL
                         updateReadoutIfNeeded(url, generated.summary);
                     } else {
-                        console.log(`⚠️ No summary generated for: ${url}`);
+                        globalThis.TabtopiaLogger.debug(`⚠️ No summary generated for: ${url}`);
                         queueProcessingStats.totalFailed++;
                     }
                 } catch (error) {
-                    console.error(`❌ Error generating summary for ${url}:`, error);
+                    globalThis.TabtopiaLogger.error(`❌ Error generating summary for ${url}:`, error);
                     queueProcessingStats.totalFailed++;
 
                     // Don't re-add to queue immediately - could cause infinite loops
@@ -938,19 +928,19 @@ export async function processSummaryQueue() {
             }
         }
 
-        console.log(`✅ Queue processing complete. Processed: ${queueProcessingStats.totalProcessed}, Failed: ${queueProcessingStats.totalFailed}`);
+        globalThis.TabtopiaLogger.debug(`✅ Queue processing complete. Processed: ${queueProcessingStats.totalProcessed}, Failed: ${queueProcessingStats.totalFailed}`);
 
     } catch (error) {
-        console.error("❌ Critical error in queue processing:", error);
+        globalThis.TabtopiaLogger.error("❌ Critical error in queue processing:", error);
     } finally {
         isProcessingQueue = false;
         queueProcessingStats.isActive = false;
 
         // If more items were added during processing, schedule another run
         if (summaryQueue.size > 0) {
-            console.log(`🔄 ${summaryQueue.size} items remaining, scheduling next run...`);
+            globalThis.TabtopiaLogger.debug(`🔄 ${summaryQueue.size} items remaining, scheduling next run...`);
             setTimeout(() => {
-                processSummaryQueue().catch(console.error);
+                processSummaryQueue().catch(globalThis.TabtopiaLogger.error);
             }, QUEUE_CONFIG.PROCESS_INTERVAL);
         }
     }
@@ -969,10 +959,10 @@ function updateReadoutIfNeeded(url, summary) {
 
         if (summaryContent && currentUrl && formatUrlForDisplay(url) === currentUrl) {
             summaryContent.innerHTML = createTruncatedSummary(summary);
-            console.log(`🔄 Updated readout for: ${url}`);
+            globalThis.TabtopiaLogger.debug(`🔄 Updated readout for: ${url}`);
         }
     } catch (error) {
-        console.error("Error updating readout:", error);
+        globalThis.TabtopiaLogger.error("Error updating readout:", error);
     }
 }
 
@@ -982,7 +972,7 @@ async function summarizeUrl(url) {
     try {
         // Skip restricted URLs
         if (url.startsWith("chrome://") || url.startsWith("chrome-extension://") || url.startsWith("file://")) {
-            console.log("Skipping summary for restricted URL:", url);
+            globalThis.TabtopiaLogger.debug("Skipping summary for restricted URL:", url);
             return null;
         }
 
@@ -995,25 +985,25 @@ async function summarizeUrl(url) {
             : globalSummarizerDisabled;
 
         if (isGloballyDisabled) {
-            console.log(`🚫 Summarizer globally disabled due to repeated crashes. Using fallback: ${url}`);
+            globalThis.TabtopiaLogger.debug(`🚫 Summarizer globally disabled due to repeated crashes. Using fallback: ${url}`);
             return await visitFallbackResult(url);
         }
 
         if (summarizerCrashCount >= MAX_CRASHES_BEFORE_BACKOFF &&
             (now - lastCrashTime) < CRASH_BACKOFF_DURATION) {
-            console.log(`⚠️ Summarizer in backoff mode due to crashes. Skipping: ${url}`);
+            globalThis.TabtopiaLogger.debug(`⚠️ Summarizer in backoff mode due to crashes. Skipping: ${url}`);
             return await visitFallbackResult(url);
         }
 
         // Check if summarizer is globally disabled first
         if (globalSummarizerDisabled) {
-            console.log("🚫 Summarizer disabled - using fallback:", url);
+            globalThis.TabtopiaLogger.debug("🚫 Summarizer disabled - using fallback:", url);
             return await visitFallbackResult(url);
         }
 
         // Enhanced API availability check with crash pre-detection
         if (!window.Summarizer) {
-            console.log("Chrome Summarizer API not available in this browser");
+            globalThis.TabtopiaLogger.debug("Chrome Summarizer API not available in this browser");
             return await visitFallbackResult(url);
         }
 
@@ -1024,12 +1014,12 @@ async function summarizeUrl(url) {
                 window.Summarizer.availability(SUMMARIZER_OPTIONS),
                 new Promise((_, reject) => setTimeout(() => reject(new Error("Availability check timeout")), 5000))
             ]);
-            console.log("Summarizer availability:", availability);
+            globalThis.TabtopiaLogger.debug("Summarizer availability:", availability);
         } catch (availError) {
-            console.warn("Summarizer availability check failed:", availError.message);
+            globalThis.TabtopiaLogger.warn("Summarizer availability check failed:", availError.message);
             if (availError.message.includes("crashed") || availError.message.includes("timeout")) {
                 globalSummarizerDisabled = true;
-                console.log("🚫 Pre-emptively disabling summarizer due to availability check failure");
+                globalThis.TabtopiaLogger.debug("🚫 Pre-emptively disabling summarizer due to availability check failure");
                 setTimeout(() => {
                     globalSummarizerDisabled = false;
                 }, GLOBAL_DISABLE_DURATION);
@@ -1039,18 +1029,18 @@ async function summarizeUrl(url) {
 
         // Handle all availability states properly
         if (availability === "unavailable") {
-            console.log("Summarizer API not usable on this system");
+            globalThis.TabtopiaLogger.debug("Summarizer API not usable on this system");
             return await visitFallbackResult(url);
         }
 
         const needsDownload = availability === "downloadable" || availability === "downloading";
         if (needsDownload && !navigator.userActivation?.isActive) {
-            console.log("Summarizer model download needs a user gesture; using labeled fallback");
+            globalThis.TabtopiaLogger.debug("Summarizer model download needs a user gesture; using labeled fallback");
             return await visitFallbackResult(url);
         }
 
         if (availability !== "available" && !needsDownload) {
-            console.log("Summarizer not in available state:", availability);
+            globalThis.TabtopiaLogger.debug("Summarizer not in available state:", availability);
             return await visitFallbackResult(url);
         }
 
@@ -1059,7 +1049,7 @@ async function summarizeUrl(url) {
 
         // Enhanced content validation - more lenient now that we have better content extraction
         if (!content || content.trim().length < 50) { // Lowered back to 50 since we have better extraction
-            console.log("Insufficient content available to summarize for URL:", url,
+            globalThis.TabtopiaLogger.debug("Insufficient content available to summarize for URL:", url,
                 `(length: ${content?.length || 0})`);
             return await visitFallbackResult(url);
         }
@@ -1078,7 +1068,7 @@ async function summarizeUrl(url) {
 
         // Final content length check - more lenient
         if (filteredContent.length < 50) {
-            console.log("Content too short after filtering, using fallback summary");
+            globalThis.TabtopiaLogger.debug("Content too short after filtering, using fallback summary");
             return await visitFallbackResult(url);
         }
 
@@ -1102,7 +1092,7 @@ async function summarizeUrl(url) {
                     ...SUMMARIZER_OPTIONS,
                     monitor(m) {
                         m.addEventListener("downloadprogress", (e) => {
-                            console.log(`Downloading summarizer model: ${Math.round(e.loaded * 100)}%`);
+                            globalThis.TabtopiaLogger.debug(`Downloading summarizer model: ${Math.round(e.loaded * 100)}%`);
                         });
                     }
                 }),
@@ -1140,7 +1130,7 @@ async function summarizeUrl(url) {
                 "Ensure your summary is factual, informative, and directly based on the content.";
 
             // FIXED: Proper API call syntax with timeout protection
-            console.log("Generating summary for:", url, `(content length: ${trimmedContent.length})`);
+            globalThis.TabtopiaLogger.debug("Generating summary for:", url, `(content length: ${trimmedContent.length})`);
             const summary = await Promise.race([
                 summarizer.summarize(trimmedContent, {
                     context: contextPrompt
@@ -1151,16 +1141,16 @@ async function summarizeUrl(url) {
             // Success - reset crash count
             if (summary && summary.trim()) {
                 summarizerCrashCount = 0;
-                console.log("✅ Summarizer crash count reset - successful summary generated");
-                console.log("📝 AI Summary generated:", summary.substring(0, 100) + "...");
+                globalThis.TabtopiaLogger.debug("✅ Summarizer crash count reset - successful summary generated");
+                globalThis.TabtopiaLogger.debug("📝 AI Summary generated:", summary.substring(0, 100) + "...");
                 return { summary, source: "chrome-ai" };
             } else {
-                console.warn("Summarizer returned empty result");
+                globalThis.TabtopiaLogger.warn("Summarizer returned empty result");
                 return await visitFallbackResult(url);
             }
 
         } catch (error) {
-            console.error("Error during summarization:", error);
+            globalThis.TabtopiaLogger.error("Error during summarization:", error);
 
             // Enhanced crash detection with global disable
             if (error.message && (
@@ -1171,24 +1161,24 @@ async function summarizeUrl(url) {
 
                 summarizerCrashCount++;
                 lastCrashTime = Date.now();
-                console.warn(`🚨 Summarizer crash detected (${summarizerCrashCount}/${MAX_CRASHES_BEFORE_BACKOFF}): ${error.message}`);
+                globalThis.TabtopiaLogger.warn(`🚨 Summarizer crash detected (${summarizerCrashCount}/${MAX_CRASHES_BEFORE_BACKOFF}): ${error.message}`);
 
                 // Immediately disable after first crash to prevent spam
                 if (summarizerCrashCount >= MAX_CRASHES_BEFORE_BACKOFF) {
-                    console.warn(`⚠️ Entering backoff mode for ${CRASH_BACKOFF_DURATION / 1000} seconds`);
+                    globalThis.TabtopiaLogger.warn(`⚠️ Entering backoff mode for ${CRASH_BACKOFF_DURATION / 1000} seconds`);
                 }
 
                 // Global disable if we detect the "too many times" error
                 if (error.message.includes("too many times")) {
                     globalSummarizerDisabled = true;
-                    console.error(`🚫 GLOBALLY DISABLING Summarizer due to repeated crashes. Will re-enable in ${GLOBAL_DISABLE_DURATION / 60000} minutes`);
+                    globalThis.TabtopiaLogger.error(`🚫 GLOBALLY DISABLING Summarizer due to repeated crashes. Will re-enable in ${GLOBAL_DISABLE_DURATION / 60000} minutes`);
 
                     // Re-enable after the global disable duration
                     setTimeout(() => {
                         globalSummarizerDisabled = false;
                         summarizerCrashCount = 0;
                         lastCrashTime = 0;
-                        console.log("✅ Summarizer globally re-enabled after cooldown period");
+                        globalThis.TabtopiaLogger.debug("✅ Summarizer globally re-enabled after cooldown period");
                     }, GLOBAL_DISABLE_DURATION);
                 }
             }
@@ -1200,12 +1190,12 @@ async function summarizeUrl(url) {
                 try {
                     summarizer.destroy();
                 } catch (e) {
-                    console.warn("Error destroying summarizer:", e);
+                    globalThis.TabtopiaLogger.warn("Error destroying summarizer:", e);
                 }
             }
         }
     } catch (error) {
-        console.error("Error in summarizeUrl function:", error);
+        globalThis.TabtopiaLogger.error("Error in summarizeUrl function:", error);
         return await visitFallbackResult(url);
     }
 }
@@ -1247,7 +1237,7 @@ export async function displayReadout(d, event) {
     // Normalize data structure
     const nodeData = d?.data || d;
     if (!nodeData) {
-        console.error("Node data is undefined or null");
+        globalThis.TabtopiaLogger.error("Node data is undefined or null");
         return;
     }
 
@@ -1261,7 +1251,7 @@ export async function displayReadout(d, event) {
     // Make sure we have a URL to work with
     const url = nodeData.url || "";
     if (!url) {
-        console.error("No URL available to search");
+        globalThis.TabtopiaLogger.error("No URL available to search");
         return;
     }
 
@@ -1301,7 +1291,7 @@ export async function displayReadout(d, event) {
             bookmarkDate = formatDistanceToNow(nodeData.dateAdded);
         } catch (e) {
             bookmarkDate = "Unknown date";
-            console.error("Error formatting date:", e);
+            globalThis.TabtopiaLogger.error("Error formatting date:", e);
         }
     }
 
@@ -1322,7 +1312,7 @@ export async function displayReadout(d, event) {
     // Build readout HTML
     const readout = document.getElementById("readout");
     if (!readout) {
-        console.error("Readout panel element not found");
+        globalThis.TabtopiaLogger.error("Readout panel element not found");
         return;
     }
 
@@ -1535,7 +1525,7 @@ async function renderRecentStars(listEl) {
             recentStarsCache = await fetchRecentBookmarks(RECENT_STARS_COUNT);
         }
     } catch (error) {
-        console.error("Error fetching recent stars:", error);
+        globalThis.TabtopiaLogger.error("Error fetching recent stars:", error);
     }
     const stars = recentStarsCache || [];
 
@@ -1575,7 +1565,7 @@ async function renderRecentStars(listEl) {
 function showDefaultReadout(categorizedDataCache) {
     const readoutContainer = document.getElementById("readout");
     if (!readoutContainer) {
-        console.warn("Readout container not available");
+        globalThis.TabtopiaLogger.warn("Readout container not available");
         return;
     }
 
@@ -1648,10 +1638,10 @@ window.getSummarizerStatus = getSummarizerStatus;
 
 // Make browserState.clearSummaries available globally for console access
 window.flushSummaryCache = function () {
-    console.log(`Flushing summary cache with ${summaryCache.size} entries...`);
+    globalThis.TabtopiaLogger.debug(`Flushing summary cache with ${summaryCache.size} entries...`);
     summaryCache.clear();
 
-    console.log("Summary cache flushed successfully");
+    globalThis.TabtopiaLogger.debug("Summary cache flushed successfully");
     return true;
 };
 
@@ -1660,7 +1650,7 @@ window.getAudioTrackingStats = function () {
     return new Promise((resolve) => {
         chrome.runtime.sendMessage({ action: "getAudioTrackingStats" }, (response) => {
             if (chrome.runtime.lastError) {
-                console.error("Error getting audio tracking stats:", chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.error("Error getting audio tracking stats:", chrome.runtime.lastError);
                 resolve({ error: chrome.runtime.lastError.message });
             } else {
                 resolve(response);
@@ -1676,7 +1666,7 @@ window.getCurrentAudioDuration = function (tabId) {
             tabId: parseInt(tabId)
         }, (response) => {
             if (chrome.runtime.lastError) {
-                console.error("Error getting current audio duration:", chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.error("Error getting current audio duration:", chrome.runtime.lastError);
                 resolve({ error: chrome.runtime.lastError.message });
             } else {
                 resolve(response);
@@ -1694,10 +1684,10 @@ window.resetAudioTracking = function (tabId = null) {
 
         chrome.runtime.sendMessage(message, (response) => {
             if (chrome.runtime.lastError) {
-                console.error("Error resetting audio tracking:", chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.error("Error resetting audio tracking:", chrome.runtime.lastError);
                 resolve({ error: chrome.runtime.lastError.message });
             } else {
-                console.log(tabId ? `Audio tracking reset for tab ${tabId}` : "All audio tracking data reset");
+                globalThis.TabtopiaLogger.debug(tabId ? `Audio tracking reset for tab ${tabId}` : "All audio tracking data reset");
                 resolve(response);
             }
         });

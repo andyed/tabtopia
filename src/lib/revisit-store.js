@@ -1,3 +1,5 @@
+import "../logging.js";
+
 import {
     REVISIT_MODEL_DEFAULTS,
     normalizeIdentity,
@@ -199,7 +201,7 @@ export class RevisitStore {
         if (this.persistTimer) return;
         this.persistTimer = setTimeout(() => {
             this.persistTimer = null;
-            this.flush().catch(error => console.warn("[RevisitStore] persistence failed", error));
+            this.flush().catch(error => globalThis.TabtopiaLogger.warn("[RevisitStore] persistence failed", error));
         }, 2000);
     }
 

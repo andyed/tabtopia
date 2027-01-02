@@ -177,7 +177,7 @@ async function initLandmarks() {
         applySearch(document.getElementById("starsSearch")?.value || "");
         document.getElementById("landmarks-loading")?.remove();
     } catch (error) {
-        console.error("Error initializing landmarks view:", error);
+        globalThis.TabtopiaLogger.error("Error initializing landmarks view:", error);
         showErrorState();
     }
 }
@@ -686,7 +686,7 @@ async function enrichSelectedLandmark(landmark) {
         updateStats();
         renderMap();
     } catch (error) {
-        console.error("Error enriching landmark context:", error);
+        globalThis.TabtopiaLogger.error("Error enriching landmark context:", error);
     } finally {
         landmark.contextLoading = false;
         if (selectedLandmarkId === landmark.id) renderSelectedDetail();
@@ -738,7 +738,7 @@ async function optionalSource(label, promise, fallback) {
     try {
         return await promise;
     } catch (error) {
-        console.warn(`[Landmarks] ${label} unavailable`, error);
+        globalThis.TabtopiaLogger.warn(`[Landmarks] ${label} unavailable`, error);
         return fallback;
     }
 }

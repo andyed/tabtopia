@@ -55,9 +55,9 @@ document.addEventListener("click", function(event) {
       data: linkData
     });
     
-    console.log("Link click captured with rich context:", linkData.text);
+    globalThis.TabtopiaLogger.debug("Link click captured with rich context:", linkData.text);
   } catch (err) {
-    console.warn("Error capturing link context:", err);
+    globalThis.TabtopiaLogger.warn("Error capturing link context:", err);
   }
   
   // Don't interfere with normal event flow
@@ -123,9 +123,9 @@ document.addEventListener("submit", (event) => {
       data: formInfo
     });
     
-    console.log("Form submission captured:", form.action);
+    globalThis.TabtopiaLogger.debug("Form submission captured:", form.action);
   } catch (err) {
-    console.warn("Error capturing form submission:", err);
+    globalThis.TabtopiaLogger.warn("Error capturing form submission:", err);
   }
 }, true);
 
@@ -174,7 +174,7 @@ document.addEventListener("contextmenu", (event) => {
           }
         }
       });
-      console.log("Context menu on link captured:", target.href);
+      globalThis.TabtopiaLogger.debug("Context menu on link captured:", target.href);
       break;
     }
     target = target.parentElement;
@@ -183,11 +183,11 @@ document.addEventListener("contextmenu", (event) => {
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request.type && !request.action) {
-        console.warn("Invalid message format:", request);
+        globalThis.TabtopiaLogger.warn("Invalid message format:", request);
         return true;
     }
 
-    console.log("Content script received message:", {
+    globalThis.TabtopiaLogger.debug("Content script received message:", {
         type: request.type,
         action: request.action,
         sender: sender?.tab?.id
@@ -225,7 +225,7 @@ chrome.runtime.sendMessage({
         currentTabId = response.tabId;
         initializeObservers();
     } else {
-        console.warn("Failed to get tab ID:", response);
+        globalThis.TabtopiaLogger.warn("Failed to get tab ID:", response);
     }
 });
 
@@ -234,11 +234,11 @@ function safelySendMessage(message) {
     try {
         chrome.runtime.sendMessage(message, response => {
             if (chrome.runtime.lastError) {
-                console.warn("Error sending message:", chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.warn("Error sending message:", chrome.runtime.lastError);
             }
         });
     } catch (err) {
-        console.warn("Failed to send message:", err);
+        globalThis.TabtopiaLogger.warn("Failed to send message:", err);
     }
 }
 
@@ -249,7 +249,7 @@ function handleUrlChange() {
     const favIconUrl = getFavIconUrl();
     const timestamp = Date.now();
     
-    console.log("URL change detected:", {
+    globalThis.TabtopiaLogger.debug("URL change detected:", {
         url,
         title,
         tabId: currentTabId,
@@ -277,7 +277,7 @@ function handleUrlChange() {
 
 function sendContentUpdate() {
     if (!currentTabId) {
-        console.warn("No tab ID available for content update");
+        globalThis.TabtopiaLogger.warn("No tab ID available for content update");
         return;
     }
 
@@ -330,7 +330,7 @@ function initializeObservers() {
         
         observer.observe({ entryTypes: ["navigation"] });
     } catch (err) {
-        console.warn("PerformanceObserver error:", err);
+        globalThis.TabtopiaLogger.warn("PerformanceObserver error:", err);
     }
 
     // Add a flag to avoid recursive triggers from DOM observer

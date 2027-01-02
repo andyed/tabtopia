@@ -72,7 +72,7 @@ export class TabSearch {
 
         this.searchIndex = builder.build();
 
-        console.log("Search index built:", { documentsIndexed: documents.length });
+        globalThis.TabtopiaLogger.debug("Search index built:", { documentsIndexed: documents.length });
     }
 
     getDocuments() {
@@ -86,7 +86,7 @@ export class TabSearch {
             .find(d => d.url === url);
             
         if (!doc) {
-            console.log("No document found for URL:", url);
+            globalThis.TabtopiaLogger.debug("No document found for URL:", url);
             return;
         }
 
@@ -112,7 +112,7 @@ export class TabSearch {
         });
 
         this.searchIndex = builder.build();
-        console.log("Added summary to index for:", doc.id);
+        globalThis.TabtopiaLogger.debug("Added summary to index for:", doc.id);
     }
 
     getMatchContext(url, searchTerm) {
@@ -144,17 +144,17 @@ export class TabSearch {
     search(query) {
         if (!query?.trim()) return [];
         if (!this.searchIndex) {
-            console.warn("No search index available");
+            globalThis.TabtopiaLogger.warn("No search index available");
             return [];
         }
 
-        console.log("Searching for:", query);
+        globalThis.TabtopiaLogger.debug("Searching for:", query);
 
         try {
             const searchQuery = `*${query.trim()}*`;
             const results = this.searchIndex.search(searchQuery);
             
-            console.log("Search results:", {
+            globalThis.TabtopiaLogger.debug("Search results:", {
                 query: searchQuery,
                 resultCount: results.length,
                 firstResult: results[0]
@@ -179,7 +179,7 @@ export class TabSearch {
                 };
             });
         } catch (e) {
-            console.warn("Search error:", e);
+            globalThis.TabtopiaLogger.warn("Search error:", e);
             return Array.from(this.documentLookup.values())
                 .filter(doc => {
                     const summary = this.summaryLookup.get(doc.id);
@@ -282,7 +282,7 @@ export function initializeSearch({ windows } = {}) {
     const clearButton = document.getElementById("tabSearchClear");
 
     if (!searchInput) {
-        console.error("Search input element not found!");
+        globalThis.TabtopiaLogger.error("Search input element not found!");
         return;
     }
 
@@ -302,7 +302,7 @@ export function initializeSearch({ windows } = {}) {
         if (currentQuery) applySearch(currentQuery);
         return recallSources;
     }).catch(error => {
-        console.warn("[Recall Search] Main sources unavailable", error);
+        globalThis.TabtopiaLogger.warn("[Recall Search] Main sources unavailable", error);
         return recallSources;
     });
     // A query carried from another view should claim the page immediately;
@@ -355,7 +355,7 @@ export function initializeSearch({ windows } = {}) {
         decorateViewLinks(query.trim());
     });
 
-    console.log("Search initialization complete");
+    globalThis.TabtopiaLogger.debug("Search initialization complete");
 }
 
 function emptyRecallSources() {
@@ -374,14 +374,14 @@ function getSearchSerp() {
 }
 
 function focusFirstSearchResult() {
-    console.log("Attempting to focus first search result");
+    globalThis.TabtopiaLogger.debug("Attempting to focus first search result");
     
     const firstResult = d3.select(".cell-search-match").node();
-    console.log("First result found:", !!firstResult);
+    globalThis.TabtopiaLogger.debug("First result found:", !!firstResult);
     
     if (firstResult) {
         const nodeData = d3.select(firstResult).datum();
-        console.log("First result data:", nodeData?.data);
+        globalThis.TabtopiaLogger.debug("First result data:", nodeData?.data);
         
         d3.selectAll(".cell").classed("cell-selected", false);
         d3.select(firstResult).classed("cell-selected", true);
@@ -390,10 +390,10 @@ function focusFirstSearchResult() {
         firstResult.focus();
         
         if (nodeData && nodeData.data) {
-            console.log("Activating tab/bookmark from search result");
+            globalThis.TabtopiaLogger.debug("Activating tab/bookmark from search result");
             
             if (nodeData.data.isBookmark) {
-                console.log("Opening bookmark in new tab:", nodeData.data.url);
+                globalThis.TabtopiaLogger.debug("Opening bookmark in new tab:", nodeData.data.url);
                 chrome.tabs.create({
                     url: nodeData.data.url,
                     active: true
@@ -404,24 +404,24 @@ function focusFirstSearchResult() {
                 let tabId = typeof nodeData.data.id === "number" ? 
                     nodeData.data.id : parseInt(nodeData.data.id.replace(/\D/g, ""), 10);
                 
-                console.log("Activating tab:", tabId, "in window:", windowId);
+                globalThis.TabtopiaLogger.debug("Activating tab:", tabId, "in window:", windowId);
                 
                 chrome.windows.update(windowId, { focused: true }, () => {
                     if (chrome.runtime.lastError) {
-                        console.error("Error focusing window:", chrome.runtime.lastError);
+                        globalThis.TabtopiaLogger.error("Error focusing window:", chrome.runtime.lastError);
                         return;
                     }
                     
                     chrome.tabs.update(tabId, { active: true }, () => {
                         if (chrome.runtime.lastError) {
-                            console.error("Error activating tab:", chrome.runtime.lastError);
+                            globalThis.TabtopiaLogger.error("Error activating tab:", chrome.runtime.lastError);
                         }
                     });
                 });
             }
         }
     } else {
-        console.log("No search match found, focusing treemap");
+        globalThis.TabtopiaLogger.debug("No search match found, focusing treemap");
         const treemap = document.getElementById("treemap");
         if (treemap) {
             treemap.setAttribute("tabindex", "0"); 
@@ -449,7 +449,7 @@ function syncClearButton(searchInput, clearButton) {
 }
 
 export function handleSearchResults(results) {
-    console.log("Processing search results:", results.length);
+    globalThis.TabtopiaLogger.debug("Processing search results:", results.length);
 
     d3.selectAll(".cell")
         .classed("cell-search-match", d => {

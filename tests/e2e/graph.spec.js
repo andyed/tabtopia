@@ -18,33 +18,52 @@ async function openGraphApp(context, server) {
   return { nt, tabs };
 }
 
-test.describe("graph rendering", () => {
-  test("renders graph nodes for open tabs", async ({ context, server }) => {
+test.describe("Trails in the former Graph destination", () => {
+  test("shows live tabs in window lanes and opens a second window explicitly", async ({ context, server }) => {
     const { nt } = await openGraphApp(context, server);
+    const secondWindow = await nt.evaluate(async baseUrl => {
+      const created = await chrome.windows.create({ url: [`${baseUrl}/epsilon`, `${baseUrl}/zeta`], focused: false });
+      await chrome.tabs.update(created.tabs[1].id, { active: true });
+      return { id: created.id, tabId: created.tabs[0].id };
+    }, server);
+    await nt.reload({ waitUntil: "domcontentloaded" });
+    await expect(nt.locator(".trails-event").first()).toBeVisible();
+    const secondLane = nt.locator(`.trails-segment[data-lane-id="window:${secondWindow.id}"]`);
+    await expect(secondLane).toBeVisible();
+    await expect(secondLane.locator(".trails-event")).not.toHaveCount(0);
+    await expect(nt.locator(".trails-segment[data-lane-id^='window:']")).toHaveCount(2);
 
-    // Wait for D3 graph nodes to render
-    // Depending on the DOM structure, we look for SVG circle/g elements with class "node"
-    const nodes = nt.locator(".node");
-    
-    // We expect 4 tabs (alpha, beta, gamma, and the graph tab itself)
-    await expect(nodes).toHaveCount(4);
-    
-    // Hover over a node (Alpha)
-    const alphaNode = nodes.nth(0);
-    await alphaNode.hover();
-    
-    // We can verify that hovering works (no crashes) and potentially check for a tooltip
-    // For now just basic assertions that the graph renders without throwing
-    await expect(alphaNode).toBeVisible();
+    // Selection is inspection. Window activation requires its own explicit action.
+    await secondLane.locator(".trails-event").first().click();
+    await nt.locator(`.trails-page[data-event-id="current:${secondWindow.tabId}"] .trails-page-title`).click();
+    await expect(nt.locator("#trails-inspector")).toContainText("Epsilon Page");
+    await expect.poll(() => nt.evaluate(async () => (await chrome.windows.getLastFocused()).id)).not.toBe(secondWindow.id);
+    await nt.locator("#trails-inspector").getByRole("button", { name: /switch.*window/i }).click();
+    await expect.poll(() => nt.evaluate(async () => (await chrome.windows.getLastFocused()).id)).toBe(secondWindow.id);
+    await expect.poll(() => nt.evaluate(async tabId => (await chrome.tabs.get(tabId)).active, secondWindow.tabId)).toBe(false);
+    await expect(nt.locator(".trails-page-open")).toHaveCount(0);
   });
 
-  test("uses the global recall SERP and Escape returns to the graph", async ({ context, server }) => {
+  test("renders open pages even when Chrome history is empty", async ({ context, server }) => {
+    const { nt } = await openGraphApp(context, server);
+    await nt.evaluate(() => chrome.history.deleteAll());
+    await nt.reload({ waitUntil: "domcontentloaded" });
+    await expect(nt.locator(".trails-page-title").filter({ hasText: "Alpha Page" }).first()).toBeVisible();
+    await expect(nt.locator(".trails-segment[data-lane-id^='window:']")).toHaveCount(1);
+  });
+
+  test("uses the global recall SERP and Escape returns to the same pinned trail", async ({ context, server }) => {
     const { nt } = await openGraphApp(context, server);
     await nt.evaluate(async baseUrl => {
       await chrome.bookmarks.create({ title: "Graph saved atlas one", url: `${baseUrl}/graph-atlas-one` });
       await chrome.bookmarks.create({ title: "Graph saved atlas two", url: `${baseUrl}/graph-atlas-two` });
     }, server);
     await nt.reload({ waitUntil: "domcontentloaded" });
+
+    const event = nt.locator(".trails-page-title").filter({ hasText: "Alpha Page" }).first();
+    await event.click();
+    const selectedId = await event.getAttribute("data-key");
+    await expect(nt.locator("#trails-inspector")).toContainText("Alpha Page");
 
     const input = nt.locator("#tabSearch");
     await input.fill("saved atlas");
@@ -67,5 +86,8 @@ test.describe("graph rendering", () => {
     await expect(input).toBeFocused();
     await expect(nt.locator("#startPageSearch")).toBeHidden();
     await expect(nt.locator("#graph")).toBeVisible();
+    await expect(event).toHaveAttribute("data-key", selectedId);
+    await expect(event).toHaveAttribute("aria-pressed", "true");
+    await expect(nt.locator("#trails-inspector")).toContainText("Alpha Page");
   });
 });

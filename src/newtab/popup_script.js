@@ -94,7 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
             setupEventListeners();
         })
         .catch(error => {
-            console.error("Error fetching browser data:", error);
+            globalThis.TabtopiaLogger.error("Error fetching browser data:", error);
             showEmptyState("Could not load tab data. Please try again.");
         });
     
@@ -147,7 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
         root.selectAll("*").remove();
         
         // Debug data
-        console.log("Rendering treemap with data:", data);
+        globalThis.TabtopiaLogger.debug("Rendering treemap with data:", data);
         
         // Check if we have valid data
         if (!data || !data.children || data.children.length === 0) {
@@ -168,7 +168,7 @@ document.addEventListener("DOMContentLoaded", () => {
             .sort((a, b) => b.value - a.value);
         
         // Debug hierarchy
-        console.log("Hierarchy:", hierarchy);
+        globalThis.TabtopiaLogger.debug("Hierarchy:", hierarchy);
         
         // Run treemap algorithm
         treemapLayout(hierarchy);
@@ -247,7 +247,7 @@ document.addEventListener("DOMContentLoaded", () => {
         // After rendering is complete, update the focusable elements list
         setTimeout(() => {
             refreshFocusableElements();
-            console.log(`Found ${focusableElements.length} focusable tab elements`);
+            globalThis.TabtopiaLogger.debug(`Found ${focusableElements.length} focusable tab elements`);
         }, 100);
     }
     

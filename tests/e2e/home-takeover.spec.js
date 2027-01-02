@@ -100,6 +100,17 @@ async function renderArchiveFixture(page, extensionId, {
 }
 
 test.describe("development home takeover", () => {
+  test("empty Home state does not nest a second section landmark", async ({ context, extensionId }) => {
+    const page = await context.newPage();
+    const home = await renderArchiveFixture(page, extensionId);
+    const emptyState = home.locator(".home-takeover__system-state--empty");
+
+    await expect(emptyState).toContainText("0 ranked destinations");
+    expect(await emptyState.evaluate(node => node.tagName)).toBe("DIV");
+    await expect(home.locator("section section")).toHaveCount(0);
+    await expect(home.locator("section[aria-label='Likely destinations']")).toHaveCount(1);
+  });
+
   test("explicit routes switch an already-loaded normal-install page", async ({ context, extensionId }) => {
     await context.addInitScript(() => {
       Object.defineProperty(chrome.management, "getSelf", {
@@ -156,7 +167,7 @@ test.describe("development home takeover", () => {
     await expect(page).toHaveURL(/graph\.html$/);
     await page.waitForLoadState("domcontentloaded");
     await page.locator("#tabSearch").fill("mbp");
-    const graphHomeLink = page.locator(".view-toggle a[href^='newtab.html']");
+    const graphHomeLink = page.locator(".view-toggle").getByRole("link", { name: "Home", exact: true });
     await expect(graphHomeLink).toHaveAttribute("href", "newtab.html?q=mbp#/home");
     await page.evaluate(() => chrome.bookmarks.create({
       title: "Document revisit proof",
@@ -609,8 +620,8 @@ test.describe("development home takeover", () => {
     await expect(archive.getByText("archive.example", { exact: true }).first()).toBeVisible();
     await expect(archive.getByText("Cognitive science · Memory", { exact: true })).toBeVisible();
     await expect(archive.getByText("A familiar morning destination", { exact: true })).toBeVisible();
-    await expect(home.getByRole("heading", { name: "Threads" })).toBeVisible();
-    await expect(home.getByText("Cognitive science", { exact: true })).toBeVisible();
+    await expect(home.getByRole("heading", { name: "Threads" })).toHaveCount(0);
+    await expect(home.locator(".home-takeover__interests")).toHaveCount(0);
 
     const firstAction = archive.locator(".home-takeover__archive-action").first();
     await firstAction.focus();

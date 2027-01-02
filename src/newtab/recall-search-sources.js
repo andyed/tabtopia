@@ -158,7 +158,7 @@ async function optionalSource(label, promise, fallback) {
     if (!promise || typeof promise.then !== "function") return fallback;
     return await promise;
   } catch (error) {
-    console.warn(`[Recall Search] ${label} unavailable`, error);
+    globalThis.TabtopiaLogger.warn(`[Recall Search] ${label} unavailable`, error);
     return fallback;
   }
 }

@@ -154,7 +154,7 @@ export function buildHomeRecommendations({ context, history = [], bookmarks = []
       }
       candidate = { identity, url: new URL(raw.url).href, title, navigationAt: 0,
         sources: new Set(), response: response || {}, hub: false, visits: 0, qualified: 0, lastVisit: 0, semantic: 0, related: false, bookmarked: false,
-        mobilePending: false, bookmarkSavedAt: 0 };
+        mobilePending: false, bookmarkSavedAt: 0, bookmarkOpenedAt: 0 };
       candidates.set(identity.page, candidate);
     }
     candidate.sources.add(source);
@@ -199,6 +199,8 @@ export function buildHomeRecommendations({ context, history = [], bookmarks = []
       if (raw.mobileFolder && (!positive(raw.desktopEngagedAt) || positive(raw.desktopEngagedAt) < savedAt)) {
         item.mobilePending = true;
         item.bookmarkSavedAt = Math.max(item.bookmarkSavedAt, savedAt);
+        const openedAt = positive(raw.desktopOpenedAt);
+        if (openedAt <= now) item.bookmarkOpenedAt = Math.max(item.bookmarkOpenedAt, openedAt);
         item.sources.add("mobile-bookmark");
       }
     }
@@ -254,14 +256,19 @@ export function buildHomeRecommendations({ context, history = [], bookmarks = []
       + (item.lastVisit ? 0.35 * Math.exp(-(now - item.lastVisit) / (7 * DAY)) : 0)
       + Math.min(1, density * Math.log1p(pathSupport) * 0.5) - fatigue - engagementPenalty;
     const reasons = [];
-    if (item.mobilePending) reasons.push("From Mobile bookmarks", "No deep desktop visit recorded");
+    // A missing observation may mean an unavailable tracker or a visit before
+    // tracking began. Folder provenance is still useful; absence is not a visit claim.
+    if (item.mobilePending) {
+      reasons.push("From Mobile bookmarks");
+      if (item.bookmarkOpenedAt > 0 && item.bookmarkOpenedAt >= item.bookmarkSavedAt) reasons.push("Opened on desktop");
+    }
     if (item.hub) reasons.push("Your selected hub");
     else if (inferredHub) reasons.push(branchPages >= 2 ? `Hub for ${branchPages} revisited pages` : "Frequently revisited");
     if (item.related) reasons.push("Related to your last 30 minutes");
     if (item.identity.document) reasons.push("Return to a document");
     if (item.visits >= 2) reasons.push(`Visited ${item.visits} times`);
     if (pathSupport >= 2) reasons.push(`${pathSupport} bookmarks in this area`);
-    else if (item.bookmarked) reasons.push("Bookmarked by you");
+    else if (item.bookmarked && !item.mobilePending) reasons.push("Bookmarked by you");
     const tab = tabs.get(item.identity.page);
     return { id: `home-recs-${hash(item.identity.page).toString(16)}`, identity: item.identity.page,
       url: item.url, title: item.title, domain: item.identity.site, verb: tab ? "switch" : "open",

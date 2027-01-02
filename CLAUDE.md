@@ -22,7 +22,7 @@ dev-time test harness — the extension itself ships unbundled.
 **Structure**
 - `src/background.js` — ~4.3k-line service worker, single source of truth
 - `src/content/content.js` + `src/content-scripts/` — content scripts on `<all_urls>`
-- `src/newtab/` — six view shells: `newtab`, `graph`, `sessions`, `stars`, `popup`, `debug`
+- `src/newtab/` — six view shells: `newtab`, `graph` (Trails), `sessions`, `stars`, `popup`, `debug`
 - `src/lib/` — 28 feature modules (providers, ranking, recall, state)
 - `src/options/` — options page
 - `mcp/` — optional MCP bridge daemon + server (Node; not part of the extension
@@ -31,6 +31,14 @@ dev-time test harness — the extension itself ships unbundled.
 **Entry points** (`manifest.json`): newtab override → `src/newtab/newtab.html`;
 toolbar popup → `src/newtab/popup.html`; options → `src/options/options.html`;
 omnibox keyword `tt`.
+
+**Trails** (`graph.html`) uses `trails-controller.js` → canonical browsing snapshot
+→ `browsing-trails.js` → `trails-view.js`. It projects the current data model; it
+must not add a second history recorder. Windows represent current tab membership,
+Chrome URL-only history stays unassigned, and activities reuse neighborhoods.
+Keep `graph-renderer.js`: Sessions still embeds it. History deletion purges
+retained navigation/activity/relationship telemetry through `history-deletion.js`.
+See `docs/TRAILS_VIEW.md` for provenance, bounds, and interaction contracts.
 
 ## Local Integration
 
@@ -75,10 +83,23 @@ Each was added in response to a real failure, not speculatively.
 `browserState` · `historyEntries` · `activeTabs` · `lastActiveTab` ·
 `lastStateSave` · `heroImages` · `nanoSummaries` · `graphPersistentData`
 
+## Diagnostic logging
+
+`src/logging.js` is the single logging runtime for the service worker, extension
+pages, and classic content scripts. Its production default is `off`; do not add
+direct `console.*` calls or log browsing-derived values outside this gate.
+
+For a deliberate local debugging session, run
+`await TabtopiaLogger.setLevel("debug", { persist: true })` in an extension
+DevTools context. This persists `tabtopiaDiagnosticLogLevel` in
+`chrome.storage.local` so newly created extension contexts adopt it too. Run
+`await TabtopiaLogger.clearLevel({ persist: true })` when finished. Opted-in
+diagnostics can contain titles, URLs, and browsing state.
+
 ## Testing
 
 - **Unit**: `npm run test:unit` — plain `node --test` over `tests/unit/*.test.mjs`
-  (28 files). No vitest, no jest.
+  (31 files). No vitest, no jest.
 - **E2E**: `npm run test:e2e` — Playwright, loads the unpacked extension into real
   Chrome (12 specs). `npm run test:headed` to watch.
 - **Benchmarks**: `npm run benchmark:{omnibox,treemap,boot,profile}`.

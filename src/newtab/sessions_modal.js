@@ -2,19 +2,20 @@ import { createForceGraph, highlightGraphNodeForUrl, unhighlightAllGraphNodes } 
 import { getCachedSummary, createTruncatedSummary } from "./readout.js";
 import { getLocalFaviconUrl } from "./utility.js";
 
-// Global variables - cleaned up unused ones
+// Dispose document listeners and simulations with their owning modal.
+const modalResources = new WeakMap();
 
 // Exports
 export { showSessionModal };
 
 function processSessionDataForGraph(session) {
-  console.log("Processing session data for graph:", {
+  globalThis.TabtopiaLogger.debug("Processing session data for graph:", {
     sessionId: session.id,
     pageCount: session.pages?.length
   });
 
   if (!session.pages || session.pages.length === 0) {
-    console.warn("No pages in session for graph");
+    globalThis.TabtopiaLogger.warn("No pages in session for graph");
     return { nodes: [], links: [] };
   }
 
@@ -70,7 +71,7 @@ function processSessionDataForGraph(session) {
     }
   }
 
-  console.log("Processed graph data:", {
+  globalThis.TabtopiaLogger.debug("Processed graph data:", {
     nodeCount: nodes.length,
     linkCount: links.length
   });
@@ -156,7 +157,7 @@ function showSessionModal(session) {
     <div class="session-modal" ${colorStyle}>
       <div class="session-modal-header">
         <div>
-          <h2 class="session-modal-title">${sessionTitle}</h2>
+          <h2 class="session-modal-title"></h2>
           <div class="session-modal-stats">
             <span>${formattedDate}</span>
             <span>${processedSession.pages.length} page${processedSession.pages.length !== 1 ? "s" : ""}</span>
@@ -172,6 +173,8 @@ function showSessionModal(session) {
       </div>
     </div>
   `;
+
+  modalOverlay.querySelector(".session-modal-title").textContent = sessionTitle;
 
   // Add modal to body
   document.body.appendChild(modalOverlay);
@@ -211,10 +214,12 @@ function setupModalEventListeners(modalOverlay) {
   });
 
   // ESC key to close
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeModal(modalOverlay);
-    }
+  const handleEscape = (event) => {
+    if (event.key === "Escape") closeModal(modalOverlay);
+  };
+  document.addEventListener("keydown", handleEscape);
+  modalResources.set(modalOverlay, {
+    removeKeyListener: () => document.removeEventListener("keydown", handleEscape)
   });
 }
 
@@ -222,7 +227,15 @@ function setupModalEventListeners(modalOverlay) {
  * Closes the modal with animation
  * @param {HTMLElement} modalOverlay - The modal overlay element
  */
+function disposeModal(modalOverlay) {
+  const resources = modalResources.get(modalOverlay);
+  resources?.removeKeyListener();
+  resources?.simulation?.stop();
+  modalResources.delete(modalOverlay);
+}
+
 function closeModal(modalOverlay) {
+  disposeModal(modalOverlay);
   modalOverlay.classList.remove("active");
 
   // Remove after animation completes
@@ -239,6 +252,7 @@ function closeModal(modalOverlay) {
 function removeExistingModals() {
   const existingModals = document.querySelectorAll(".session-modal-overlay");
   existingModals.forEach((modal) => {
+    disposeModal(modal);
     modal.parentNode.removeChild(modal);
   });
 }
@@ -303,11 +317,11 @@ function preprocessSessionData(session) {
   processedSession.formattedDuration = formatDwellDuration(processedSession.duration);
 
   // Ensure we have valid timestamps for each page transition (for dwell times)
-  console.log(`[Dwell Time] Processing dwell times for ${processedSession.pages.length} pages in session ${processedSession.id}`);
+  globalThis.TabtopiaLogger.debug(`[Dwell Time] Processing dwell times for ${processedSession.pages.length} pages in session ${processedSession.id}`);
 
   processedSession.pages = processedSession.pages.map((page, index, pages) => {
     // Debug log initial dwell time state
-    console.log(`[Dwell Time] Page ${index} (${new URL(page.url).hostname}): Initial dwellTimeMs = ${page.dwellTimeMs}`);
+    globalThis.TabtopiaLogger.debug(`[Dwell Time] Page ${index} (${new URL(page.url).hostname}): Initial dwellTimeMs = ${page.dwellTimeMs}`);
 
     // Calculate dwell time if not provided
     if (!page.dwellTimeMs || page.dwellTimeMs <= 0) {
@@ -321,13 +335,13 @@ function preprocessSessionData(session) {
           page.dwellTimeMs = 5000; // Default minimum of 5 seconds
         }
 
-        console.log(`[Dwell Time] Page ${index}: Calculated from next page timestamp. Was: ${oldValue}, Now: ${page.dwellTimeMs}ms`);
+        globalThis.TabtopiaLogger.debug(`[Dwell Time] Page ${index}: Calculated from next page timestamp. Was: ${oldValue}, Now: ${page.dwellTimeMs}ms`);
       } else {
         // Last page, use a default duration or a percentage of session time
         const oldValue = page.dwellTimeMs;
         page.dwellTimeMs = Math.max(processedSession.duration * 0.2, 30000); // At least 30 seconds
 
-        console.log(`[Dwell Time] Page ${index} (LAST PAGE): Using fallback calculation. Was: ${oldValue}, Now: ${page.dwellTimeMs}ms (20% of session duration: ${processedSession.duration * 0.2}ms)`);
+        globalThis.TabtopiaLogger.debug(`[Dwell Time] Page ${index} (LAST PAGE): Using fallback calculation. Was: ${oldValue}, Now: ${page.dwellTimeMs}ms (20% of session duration: ${processedSession.duration * 0.2}ms)`);
       }
     }
 
@@ -352,7 +366,7 @@ function formatDwellDuration(durationMs) {
 
   // Debug logging for duration calculations
   if (isNaN(durationMs)) {
-    console.log("[Duration Debug] Showing 'Duration unknown' because:", {
+    globalThis.TabtopiaLogger.debug("[Duration Debug] Showing 'Duration unknown' because:", {
       durationValue: durationMs,
       isNull: durationMs === null,
       isUndefined: durationMs === undefined,
@@ -366,13 +380,13 @@ function formatDwellDuration(durationMs) {
 
   // Handle negative durations
   if (durationMs < 0) {
-    console.log("[Duration Debug] Negative duration found:", durationMs);
+    globalThis.TabtopiaLogger.debug("[Duration Debug] Negative duration found:", durationMs);
     return "Duration unknown";
   }
 
   // Handle zero or very small durations
   if (durationMs === 0) {
-    console.log("[Duration Debug] Zero duration - using brief view time message");
+    globalThis.TabtopiaLogger.debug("[Duration Debug] Zero duration - using brief view time message");
     return "Brief view";
   }
 
@@ -429,7 +443,13 @@ async function populateModalContent(session, container) {
     // Defer one frame: both columns must be laid out before the graph
     // measures its container, otherwise it sizes to the full modal width
     // and gets clipped when the details column lands.
-    requestAnimationFrame(() => createForceGraph(graphColumn, nodes, links, session));
+    requestAnimationFrame(() => {
+      const overlay = graphColumn.closest(".session-modal-overlay");
+      const resources = modalResources.get(overlay);
+      if (!graphColumn.isConnected || !resources) return;
+      const graph = createForceGraph(graphColumn, nodes, links, session);
+      resources.simulation = graph?.simulation;
+    });
 
     // Use detailsColumn as the container for page list
     container = detailsColumn;
@@ -505,7 +525,7 @@ async function createModalHeroImage(session) {
         // Validate image URL before using it
         const heroImage = images[0];
         if (!heroImage || !heroImage.src) {
-          console.warn("Hero image missing src attribute:", heroImage);
+          globalThis.TabtopiaLogger.warn("Hero image missing src attribute:", heroImage);
           continue;
         }
 
@@ -520,7 +540,7 @@ async function createModalHeroImage(session) {
             isValidUrl = true;
           }
         } catch (e) {
-          console.warn("Invalid hero image URL:", heroImage.src);
+          globalThis.TabtopiaLogger.warn("Invalid hero image URL:", heroImage.src);
         }
 
         if (!isValidUrl) continue;
@@ -532,7 +552,7 @@ async function createModalHeroImage(session) {
         img.src = heroImage.src;
         img.alt = page.title || "Session image";
         img.onerror = function () {
-          console.error(`Failed to load hero image: ${img.src}`);
+          globalThis.TabtopiaLogger.error(`Failed to load hero image: ${img.src}`);
           this.style.display = "none";
           if (heroSection.parentElement) {
             heroSection.parentElement.removeChild(heroSection);
@@ -543,7 +563,7 @@ async function createModalHeroImage(session) {
         return heroSection;
       }
     } catch (error) {
-      console.error(`Error creating hero image for ${page.url}:`, error);
+      globalThis.TabtopiaLogger.error(`Error creating hero image for ${page.url}:`, error);
     }
   }
 
@@ -807,7 +827,7 @@ function createPageListItem(page, session, lastTimeStr) {
   item.setAttribute("data-url", page.url);
 
   // Set a consistent ID to enable bidirectional highlighting
-  const safeId = `page-item-${btoa(page.url).replace(/[=+/]/g, "-")}`;
+  const safeId = `page-item-${encodeURIComponent(page.url)}`;
   item.id = safeId;
 
   // We'll use direct event handlers on the item to make sure they're applied
@@ -1066,7 +1086,7 @@ async function getHeroImagesForUrl(url) {
         // If not in storage, try asking background script directly
         chrome.runtime.sendMessage({ action: "getHeroImagesForUrl", url: url }, (response) => {
           if (chrome.runtime.lastError) {
-            console.error("❌ Error getting hero images:", chrome.runtime.lastError);
+            globalThis.TabtopiaLogger.error("❌ Error getting hero images:", chrome.runtime.lastError);
             resolve(null);
           } else if (response && response.images) {
             resolve(response.images);
@@ -1146,7 +1166,7 @@ function getFaviconDisplayUrl(pageUrlOrDomain) {
     }
     return getLocalFaviconUrl(domain, 16);
   } catch (e) {
-    console.warn("Could not generate favicon URL for:", pageUrlOrDomain, e);
+    globalThis.TabtopiaLogger.warn("Could not generate favicon URL for:", pageUrlOrDomain, e);
     return ""; // Return empty or a default placeholder icon URL
   }
 }

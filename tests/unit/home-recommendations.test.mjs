@@ -38,6 +38,30 @@ test("mobile placeholders survive the candidate shortlist and never displace a l
   assert.deepEqual(results.map(row => row.url), locked);
 });
 
+test("missing bookmark evidence and zero observations make no negative visit claim", () => {
+  const mobile = { url: "https://phone.test/read-later", mobileFolder: true, dateAdded: NOW - 10000 };
+  for (const evidence of [{}, { firstObservedAt: NOW - 1000, desktopOpenedAt: 0, desktopEngagedAt: 0 }]) {
+    const [result] = rank({ bookmarks: [{ ...mobile, ...evidence }] });
+    assert.equal(result.features.mobilePending, true);
+    assert.deepEqual(result.reasons, ["From Mobile bookmarks"]);
+  }
+});
+
+test("mobile bookmark receipts acknowledge recorded openings without claiming reading or completion", () => {
+  const mobile = { url: "https://phone.test/read-later", mobileFolder: true, dateAdded: NOW - 10000 };
+  const [opened] = rank({ bookmarks: [{ ...mobile, desktopOpenedAt: NOW - 1000, desktopEngagedAt: 0 }] });
+  assert.deepEqual(opened.reasons, ["From Mobile bookmarks", "Opened on desktop"]);
+  assert.equal(opened.features.mobilePending, true);
+  for (const desktopOpenedAt of [NOW - 20000, NOW + 1000]) {
+    assert.deepEqual(rank({ bookmarks: [{ ...mobile, desktopOpenedAt }] })[0].reasons, ["From Mobile bookmarks"]);
+  }
+  // Multiple saves of the same page must agree on the newest save, regardless of order.
+  const older = { ...mobile, dateAdded: NOW - 30000, desktopOpenedAt: NOW - 20000 };
+  for (const bookmarks of [[older, mobile], [mobile, older]]) {
+    assert.deepEqual(rank({ bookmarks })[0].reasons, ["From Mobile bookmarks"]);
+  }
+});
+
 test("preferences have no personal defaults on any install, persist explicit choices, and validate before writes", async () => {
   assert.deepEqual(await readHomeRecommendationPreferences({ storage: storage() }), { hubs: [], exploration: true });
   const defaults = await readHomeRecommendationPreferences({ storage: storage(), development: true });

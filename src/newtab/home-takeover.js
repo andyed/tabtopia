@@ -15,7 +15,6 @@ const MODE_CLASSES = [
 const MAX_ARCHIVE_ITEMS = 6;
 const MAX_GITHUB_STAR_ITEMS = 8;
 const MAX_TECHMEME_ITEMS = 8;
-const MAX_INTEREST_ITEMS = 8;
 
 let renderSequence = 0;
 
@@ -75,10 +74,6 @@ function paintHomeTakeover(root, model, handlers) {
     .filter(item => !featuredUrls.has(item.url))
     .slice(0, MAX_ARCHIVE_ITEMS)
     .map((item, index) => normalizeArchiveItem(item, index));
-  const interests = asArray(safeModel.interests)
-    .slice(0, MAX_INTEREST_ITEMS)
-    .map(normalizeInterest)
-    .filter(Boolean);
   const techmemeItems = asArray(safeModel.techmemeItems)
     .slice(0, MAX_TECHMEME_ITEMS)
     .map((item, index) => normalizeTechmemeItem(item, index))
@@ -117,7 +112,6 @@ function paintHomeTakeover(root, model, handlers) {
     ["featured", featuredCount],
     ["ranked", actions.length],
     ["archive", archiveItems.length],
-    ["threads", interests.length],
     ["stars", githubStarItems.length],
     ["techmeme", techmemeItems.length]
   ];
@@ -183,7 +177,7 @@ function paintHomeTakeover(root, model, handlers) {
   } else if (mode === "return") {
     primaryContent = renderReturn(safeModel, actions, handlers, status);
   } else {
-    primaryContent = renderQuiet(actions, interests, handlers, status, readableText(safeModel.focalLabel));
+    primaryContent = renderQuiet(actions, handlers, status, readableText(safeModel.focalLabel));
   }
   if (featuredCount) {
     const more = element("details", "home-takeover__other-routes");
@@ -193,13 +187,10 @@ function paintHomeTakeover(root, model, handlers) {
 
   if (!safeModel.freshOverride && !(safeModel.loading && actions.length === 0 && archiveItems.length === 0)) {
     const discoveryActions = chooseDiscoveryActions(safeModel, mode, actions);
-    // Quiet mode already shows the interest threads beside the focal action.
-    const discoveryInterests = mode === "quiet" && actions.length > 0 ? [] : interests;
-    if (discoveryActions.length > 0 || archiveItems.length > 0 || discoveryInterests.length > 0) {
+    if (discoveryActions.length > 0 || archiveItems.length > 0) {
       fragment.append(renderDiscovery(
         discoveryActions,
         archiveItems,
-        discoveryInterests,
         handlers,
         status,
         renderId
@@ -345,7 +336,7 @@ function headingWithCount(tagName, className, text, count) {
   return heading;
 }
 
-function renderQuiet(actions, interests, handlers, status, focalLabel = "") {
+function renderQuiet(actions, handlers, status, focalLabel = "") {
   const section = element("section", "home-takeover__quiet");
   section.setAttribute("aria-label", "Likely destinations");
 
@@ -365,11 +356,6 @@ function renderQuiet(actions, interests, handlers, status, focalLabel = "") {
       titleLimit: HOME_TITLE_LIMITS.focal
     })
   );
-  // The interest threads fill the column under the focal action instead of
-  // leaving dead ground beside the At hand rail.
-  if (interests.length > 0) {
-    focalWrap.append(renderInterests(interests));
-  }
   section.append(focalWrap);
 
   const remaining = actions.slice(1, 6);
@@ -392,7 +378,7 @@ function renderQuiet(actions, interests, handlers, status, focalLabel = "") {
   return section;
 }
 
-function renderDiscovery(actions, archiveItems, interests, handlers, status, renderId) {
+function renderDiscovery(actions, archiveItems, handlers, status, renderId) {
   const section = element("section", "home-takeover__discovery");
   section.setAttribute("aria-label", "Discovery");
 
@@ -414,34 +400,10 @@ function renderDiscovery(actions, archiveItems, interests, handlers, status, ren
     section.append(routes);
   }
 
-  if (interests.length > 0) {
-    section.append(renderInterests(interests));
-  }
-
   if (archiveItems.length > 0) {
     section.append(renderArchive(archiveItems, handlers, status, renderId));
   }
   return section;
-}
-
-function renderInterests(interests) {
-  const panel = element("section", "home-takeover__interests");
-  panel.setAttribute("aria-label", "Interest threads from the archive");
-  panel.append(headingWithCount("h3", "home-takeover__panel-label", "Threads", interests.length));
-  const list = element("ul", "home-takeover__interest-list");
-  interests.forEach(interest => {
-    const item = element("li", "home-takeover__interest-item");
-    item.append(
-      element("strong", "home-takeover__interest-topic", interest.topic),
-      element("span", "home-takeover__interest-state", interestStateLabel(interest.interestState))
-    );
-    if (interest.itemCount > 1) {
-      item.append(element("span", "home-takeover__interest-count", String(interest.itemCount)));
-    }
-    list.append(item);
-  });
-  panel.append(list);
-  return panel;
 }
 
 function renderArchive(items, handlers, status, renderId) {
@@ -1089,12 +1051,12 @@ function renderUnavailable() {
 }
 
 function renderEmpty(title, copy) {
-  const section = element("section", "home-takeover__system-state home-takeover__system-state--empty");
-  section.append(element("h2", "home-takeover__system-title", title));
+  const region = element("div", "home-takeover__system-state home-takeover__system-state--empty");
+  region.append(element("h2", "home-takeover__system-title", title));
   if (readableText(copy)) {
-    section.append(element("p", "home-takeover__system-copy", copy));
+    region.append(element("p", "home-takeover__system-copy", copy));
   }
-  return section;
+  return region;
 }
 
 function renderError(message) {
@@ -1545,17 +1507,6 @@ function normalizeArchiveItem(raw, index) {
     topics: unique(asArray(source.topics).map(readableText).filter(Boolean)).slice(0, 2),
     interestState: readableText(source.interestState),
     reason: readableText(source.reason)
-  };
-}
-
-function normalizeInterest(raw) {
-  const source = raw && typeof raw === "object" ? raw : { topic: raw };
-  const topic = readableText(source.topic);
-  if (!topic) return null;
-  return {
-    topic,
-    interestState: readableText(source.interestState) || "archive",
-    itemCount: Math.max(1, Math.floor(Number(source.itemCount) || 1))
   };
 }
 

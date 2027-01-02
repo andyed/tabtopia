@@ -45,12 +45,12 @@ export function handleKeyNavigation(event, node, data, state) {
 }
 
 export function initializeKeyboardNavigation() {
-    console.log("Initializing keyboard navigation...");
+    globalThis.TabtopiaLogger.debug("Initializing keyboard navigation...");
     
     // Make the treemap container focusable
     const treemap = document.getElementById("treemap");
     if (!treemap) {
-        console.error("Treemap container not found");
+        globalThis.TabtopiaLogger.error("Treemap container not found");
         return;
     }
     
@@ -64,7 +64,7 @@ export function initializeKeyboardNavigation() {
     document.addEventListener("click", handleDocumentClick);
     document.addEventListener("focusin", handleFocusIn);
     
-    console.log("Keyboard navigation initialized");
+    globalThis.TabtopiaLogger.debug("Keyboard navigation initialized");
 }
 
 // Handle global keyboard events
@@ -82,7 +82,7 @@ function handleGlobalKeyboardNavigation(event) {
         return;
     }
     
-    console.log("Keyboard nav event:", event.key);
+    globalThis.TabtopiaLogger.debug("Keyboard nav event:", event.key);
     
     switch (event.key) {
         case "ArrowUp":
@@ -110,7 +110,7 @@ function handleGlobalKeyboardNavigation(event) {
 
 // Clear focus from all elements and reset state
 export function clearAllFocus() {
-    console.log("Clearing all focus states");
+    globalThis.TabtopiaLogger.debug("Clearing all focus states");
     
     // Clear any selected cells
     d3.selectAll(".cell")
@@ -154,7 +154,7 @@ function handleFocusIn(event) {
 
 // Navigate between cells using keyboard
 function navigateTreemap(direction) {
-    console.log("Navigating treemap:", direction);
+    globalThis.TabtopiaLogger.debug("Navigating treemap:", direction);
     
     const cells = d3.selectAll(".cell").nodes();
     if (cells.length === 0) return;
@@ -197,7 +197,7 @@ function navigateTreemap(direction) {
 function setFocusToCell(cellElement) {
     if (!cellElement) return;
     
-    console.log("Setting focus to cell");
+    globalThis.TabtopiaLogger.debug("Setting focus to cell");
     
     // Clear previous focus
     d3.selectAll(".cell").classed("keyboard-focused", false);
@@ -215,7 +215,7 @@ function setFocusToCell(cellElement) {
 function activateCurrentNode() {
     if (!currentFocusedNode) return;
     
-    console.log("Activating current node");
+    globalThis.TabtopiaLogger.debug("Activating current node");
     
     // Get data associated with node
     const nodeData = d3.select(currentFocusedNode).datum();

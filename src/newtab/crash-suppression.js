@@ -7,18 +7,17 @@
 
 // IMMEDIATE crash suppression - execute synchronously
 (function() {
-    console.log("🚫 Initializing IMMEDIATE crash suppression...");
+    globalThis.TabtopiaLogger.debug("🚫 Initializing IMMEDIATE crash suppression...");
     
     // Store original methods immediately
     const originalWarn = console.warn;
     const originalError = console.error;
-    const originalLog = console.log;
     
     // Override console methods IMMEDIATELY
     console.warn = function(...args) {
         const message = args.join(" ");
         if (message === "The model process crashed too many times for this version.") {
-            originalWarn.call(console, "🚫 [SUPPRESSED] Chrome Summarizer crash message intercepted");
+            globalThis.TabtopiaLogger.warn("🚫 [SUPPRESSED] Chrome Summarizer crash message intercepted");
             return;
         }
         originalWarn.apply(console, args);
@@ -27,13 +26,13 @@
     console.error = function(...args) {
         const message = args.join(" ");
         if (message === "The model process crashed too many times for this version.") {
-            originalError.call(console, "🚫 [SUPPRESSED] Chrome Summarizer crash message intercepted");
+            globalThis.TabtopiaLogger.error("🚫 [SUPPRESSED] Chrome Summarizer crash message intercepted");
             return;
         }
         originalError.apply(console, args);
     };
     
-    console.log("✅ IMMEDIATE crash suppression active");
+    globalThis.TabtopiaLogger.debug("✅ IMMEDIATE crash suppression active");
 })();
 
 // Immediate crash message suppression for launch
@@ -59,8 +58,6 @@ function isCrashMessage(message) {
 
 // Store original console methods for restoration
 const originalConsoleWarn = console.warn;
-const originalConsoleError = console.error;
-const originalConsoleLog = console.log;
 
 // More targeted approach - only intercept specific Chrome messages
 // Instead of overriding all console methods, use event listeners and targeted suppression
@@ -70,7 +67,7 @@ window.addEventListener("error", (event) => {
     if (event.message && isCrashMessage(event.message)) {
         crashMessageCount++;
         if (crashMessageCount === 1) {
-            console.log("🚫 Chrome Summarizer crashed - suppressing further messages");
+            globalThis.TabtopiaLogger.debug("🚫 Chrome Summarizer crashed - suppressing further messages");
         }
         globalSummarizerDisabled = true;
         setTimeout(() => {
@@ -89,7 +86,7 @@ window.addEventListener("unhandledrejection", (event) => {
     if (event.reason && isCrashMessage(String(event.reason))) {
         crashMessageCount++;
         if (crashMessageCount === 1) {
-            console.log("🚫 Chrome Summarizer crashed (promise rejection) - suppressing further messages");
+            globalThis.TabtopiaLogger.debug("🚫 Chrome Summarizer crashed (promise rejection) - suppressing further messages");
         }
         globalSummarizerDisabled = true;
         setTimeout(() => {
@@ -103,12 +100,6 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 // Minimal console override - only for the most specific crash messages
-const originalMethods = {
-    warn: console.warn,
-    error: console.error,
-    log: console.log
-};
-
 // Very targeted console override - ONLY for the exact Chrome crash message
 console.warn = function(...args) {
     const message = args.join(" ");
@@ -117,7 +108,7 @@ console.warn = function(...args) {
     if (message === "The model process crashed too many times for this version.") {
         crashMessageCount++;
         if (crashMessageCount === 1) {
-            originalConsoleWarn.call(console, "🚫 Chrome Summarizer crashed - suppressing further messages");
+            globalThis.TabtopiaLogger.warn("🚫 Chrome Summarizer crashed - suppressing further messages");
         }
         globalSummarizerDisabled = true;
         setTimeout(() => {
@@ -138,7 +129,7 @@ window.summarizerCrashState = {
     reset() {
         globalSummarizerDisabled = false;
         crashMessageCount = 0;
-        console.log("🔄 Global crash state reset");
+        globalThis.TabtopiaLogger.debug("🔄 Global crash state reset");
     }
 };
 
@@ -146,7 +137,7 @@ window.summarizerCrashState = {
 window.resetGlobalCrashState = () => {
     globalSummarizerDisabled = false;
     crashMessageCount = 0;
-    console.log("🔄 Global crash state reset via debug function");
+    globalThis.TabtopiaLogger.debug("🔄 Global crash state reset via debug function");
 };
 
-console.log("✅ Crash suppression system initialized");
+globalThis.TabtopiaLogger.debug("✅ Crash suppression system initialized");

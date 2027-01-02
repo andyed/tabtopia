@@ -7,6 +7,7 @@ import { createStartPageActionExecutor } from "./start-page-actions.js";
 import { createLetterFavicon, getLocalFaviconUrl } from "./utility.js";
 import { buildSearchEvidence } from "./search-evidence.js";
 import { createSearchFisheye } from "./search-fisheye.js";
+import { createSearchTimeline } from "./search-timeline.js";
 
 const DIRECT_HISTORY_LIMIT = 200;
 const WIDE_HISTORY_LIMIT = 5000;
@@ -31,6 +32,13 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
   let composing = false;
   const typeahead = typeaheadElements();
   const fisheye = createSearchFisheye(root);
+  const timeline = createSearchTimeline({ onHighlight(inspected, pinned) {
+    for (const item of root.querySelectorAll(".search-serp__result")) {
+      item.classList.toggle("is-timeline-inspected", inspected.has(item.dataset.resultId));
+      item.classList.toggle("is-timeline-pinned", pinned.has(item.dataset.resultId));
+    }
+  } });
+  window.addEventListener("pagehide", () => timeline.destroy(), { once: true });
 
   root.addEventListener("keydown", event => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -190,6 +198,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     document.body.classList.remove("start-page-search-active");
     clearTypeahead();
     fisheye.clear();
+    timeline.clear();
   }
 
   function focusFirst() {
@@ -239,6 +248,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
       : null;
     const focusedResultId = focusedLink?.dataset.resultId || "";
     const focusedIndex = focusedLink ? resultLinks().indexOf(focusedLink) : -1;
+    const timelineFocus = timeline.root.contains(document.activeElement) ? document.activeElement : null;
     const fragment = document.createDocumentFragment();
     const header = element("header", "search-serp__header");
     header.append(
@@ -259,6 +269,7 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     }
 
     if (results.length > 0) {
+      fragment.append(timeline.root);
       fragment.append(resultList(results));
     } else if (loading) {
       fragment.append(loadingState(query));
@@ -266,8 +277,9 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
       fragment.append(emptyState(query, currentRetrieval));
     }
 
-    fragment.append(searchHelp());
     root.replaceChildren(fragment);
+    timelineFocus?.focus({ preventScroll: true });
+    void timeline.update(query, results);
     root.setAttribute("aria-busy", String(loading));
     fisheye.refresh();
     updateTypeahead(query, results);
@@ -287,8 +299,6 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
       const source = completion.kind === "location" ? "location" : "title";
       typeahead.status.textContent = `${completion.value}, suggested ${source}. Press Tab to complete, or Right Arrow to move to results.`;
     }
-    const help = root.querySelector(".search-serp__help");
-    if (help) help.textContent = "Tab completes · ←→ search/results · ↑↓ move · Enter opens · Esc clears";
   }
 
   function clearTypeahead() {
@@ -313,6 +323,11 @@ export function createSearchSerp(root = document.getElementById("startPageSearch
     results.forEach((result, index) => {
       const item = element("li", "search-serp__result");
       item.dataset.rank = String(index + 1).padStart(2, "0");
+      item.dataset.resultId = result.id;
+      item.addEventListener("pointerenter", () => timeline.highlightResult(result.id));
+      item.addEventListener("pointerleave", () => timeline.highlightResult(null));
+      item.addEventListener("focusin", () => timeline.highlightResult(result.id));
+      item.addEventListener("focusout", () => timeline.highlightResult(null));
       item.classList.toggle("search-serp__result--open", result.open);
       item.classList.toggle("search-serp__result--bookmark", result.source === "bookmark");
       item.classList.toggle("search-serp__result--tag", result.source === "tag");
@@ -549,11 +564,6 @@ function emptyState(query, retrieval = {}) {
     element("p", "search-serp__empty-copy", `Try a title fragment, site, or URL from “${query}”.`)
   );
   return section;
-}
-
-function searchHelp() {
-  const help = element("p", "search-serp__help", "←→ search/results · ↑↓ move · Enter opens · Esc clears");
-  return help;
 }
 
 function usesNativeNavigation(event) {

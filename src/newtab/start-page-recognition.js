@@ -411,7 +411,7 @@ function renderHome(rawModel) {
       controller?.refresh().catch(() => {});
     }, Math.min(expiresAt - Date.now() + 25, 2147483647));
   } catch (error) {
-    console.warn("[StartPageHome] rendering failed", error);
+    globalThis.TabtopiaLogger.warn("[StartPageHome] rendering failed", error);
     deactivateHome();
   }
 }
@@ -591,10 +591,18 @@ function renderInspector(snapshot, recognition, forecast, habitDestinations) {
 
   const stateName = stateDisplayName(recognition.state);
   const confidence = Math.round(recognition.confidence * 100);
+  // Late enrichment and live browser changes repaint this panel. Preserve the
+  // user's disclosures by semantic identity, not by changing component order.
+  const disclosureState = new Map([...inspector.querySelectorAll("details[data-disclosure-id]")]
+    .map(node => [node.dataset.disclosureId, node.open]));
+  const focusedSummary = inspector.contains(document.activeElement)
+    && document.activeElement?.tagName === "SUMMARY"
+    ? document.activeElement.parentElement.dataset.disclosureId : null;
   inspector.replaceChildren();
 
   const details = document.createElement("details");
   details.className = "state-inspector__primary";
+  details.dataset.disclosureId = "primary";
   details.open = !homeEnabled;
   const summary = document.createElement("summary");
   const state = textElement("span", stateName, "state-inspector__state");
@@ -614,6 +622,11 @@ function renderInspector(snapshot, recognition, forecast, habitDestinations) {
   );
   details.append(summary, body);
   inspector.append(details);
+  for (const disclosure of inspector.querySelectorAll("details[data-disclosure-id]")) {
+    const key = disclosure.dataset.disclosureId;
+    if (disclosureState.has(key)) disclosure.open = disclosureState.get(key);
+    if (key === focusedSummary) disclosure.querySelector(":scope > summary")?.focus({ preventScroll: true });
+  }
 }
 
 function renderHabitDestinations(habitDestinations) {
@@ -892,6 +905,7 @@ function renderTopologyAudit(snapshot) {
 
   const audit = document.createElement("details");
   audit.className = "neighborhood-audit";
+  audit.dataset.disclosureId = "topology";
 
   const summary = document.createElement("summary");
   summary.append(
@@ -950,6 +964,7 @@ function renderAuditedComponents(neighborhoods) {
     const item = document.createElement("li");
     const details = document.createElement("details");
     details.className = "neighborhood-audit__component";
+    details.dataset.disclosureId = `component:${neighborhood.id}`;
 
     const summary = document.createElement("summary");
     summary.append(
@@ -1079,7 +1094,7 @@ function getOrCreateInspector() {
 }
 
 function renderFailure(error) {
-  console.warn("[StartPageRecognition] inspector failed", error);
+  globalThis.TabtopiaLogger.warn("[StartPageRecognition] inspector failed", error);
   const message = `State recognition unavailable: ${String(error?.message || error)}`;
   if (homeEnabled) {
     renderHome({

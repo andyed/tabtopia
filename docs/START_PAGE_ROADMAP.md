@@ -464,8 +464,10 @@ The current Home takeover expands content without weakening source boundaries:
 - The first tier keeps one focal route plus up to five nearby routes. Engaged
   Side routes stay capped at four so they cannot consume the lower Discovery
   panel. Discovery may render up to 10 otherwise unrepresented actions.
-- Archive enrichment rises from four to six items and exposes up to eight
-  aggregate tag-derived Interest threads as a separate compact panel.
+- Archive enrichment rises from four to six items. Aggregate tag signals remain
+  available to enrichment consumers, but Home does not render them as a
+  standalone Threads panel because the linked Archive rows carry the actionable
+  destination and evidence.
 - GitHub stars are a separate explicit-interest source, not the Chrome-bookmark
   Star lane. The Interests service exposes the daily star export through a
   read-only local endpoint; Home reads its last good six-hour cache for first

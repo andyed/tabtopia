@@ -62,16 +62,21 @@ import { HomeRecommendationStore } from "./lib/home-recommendation-store.js";
 import { recommendationIdentity } from "./lib/home-recommendations.js";
 import { RevisitStudy } from "./lib/revisit-study.js";
 import { BookmarkIntentStudy } from "./lib/bookmark-intent.js";
+import { purgeDeletedHistory } from "./lib/history-deletion.js";
+
+// A deletion can arrive while the initial storage read is in flight. Replay
+// only those startup removals after restore, then discard this transient queue.
+let pendingStartupHistoryRemovals = [];
 
 // Repair the durable corpus before any initializer gets a chance to write.
 // A profile already at quota cannot even save a tiny setting or active-tab
 // projection until the legacy unbounded browserState value is replaced.
 const storageRepairReady = repairStoragePressure()
-    .catch(error => console.warn("[Storage] startup compaction failed", error));
+    .catch(error => globalThis.TabtopiaLogger.warn("[Storage] startup compaction failed", error));
 
 const revisitStore = new RevisitStore(chrome.storage.local);
 const revisitReady = storageRepairReady.then(() => revisitStore.init()).catch(error => {
-    console.warn("[RevisitStore] initialization failed; omnibox will use recency fallback", error);
+    globalThis.TabtopiaLogger.warn("[RevisitStore] initialization failed; omnibox will use recency fallback", error);
     return null;
 });
 const rankingDiagnostics = new RankingDiagnostics(chrome.storage.local, chrome.storage.session);
@@ -184,7 +189,7 @@ async function initializeRankingDiagnostics() {
         const self = await chrome.management.getSelf();
         rankingDiagnosticsInstallType = self?.installType || rankingDiagnosticsInstallType;
     } catch (error) {
-        console.warn("[RankingDiagnostics] install type unavailable; defaulting off", error);
+        globalThis.TabtopiaLogger.warn("[RankingDiagnostics] install type unavailable; defaulting off", error);
     }
     return rankingDiagnostics.init({ installType: rankingDiagnosticsInstallType });
 }
@@ -210,7 +215,7 @@ setRequestHandler(async (url, { view = "text" } = {}) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-    console.log("[Tabtopia] installed successfully.");
+    globalThis.TabtopiaLogger.debug("[Tabtopia] installed successfully.");
     // Initialize current active tab tracking for dwell time calculations
     storageRepairReady.finally(initializeActiveTabTracking);
 });
@@ -222,7 +227,7 @@ storageRepairReady.finally(initializeActiveTabTracking);
 // new-tab document. storage.session survives service-worker suspension, so the
 // first visit to each secondary view does not reopen the profile's History DB.
 refreshRecentHistoryCache().catch(error => {
-    console.warn("[HistoryCache] background prewarm failed", error);
+    globalThis.TabtopiaLogger.warn("[HistoryCache] background prewarm failed", error);
 });
 
 // Set up periodic state saving to ensure data persistence
@@ -232,7 +237,7 @@ setInterval(() => {
 
 // Handle browser suspend/resume events
 chrome.runtime.onSuspend.addListener(() => {
-    console.log("[DwellTime] Browser suspending, saving last active state");
+    globalThis.TabtopiaLogger.debug("[DwellTime] Browser suspending, saving last active state");
     revisitReady.then(store => store?.flush()).catch(() => {});
     // Save the last active state when the browser is closing
     if (browserState.lastActive) {
@@ -243,7 +248,7 @@ chrome.runtime.onSuspend.addListener(() => {
             const tabData = browserState.tabs.get(tabId);
 
             if (tabData && tabData.url) {
-                console.log(`[DwellTime] Saving final dwell time for tab ${tabId}: ${dwellTimeMs}ms`);
+                globalThis.TabtopiaLogger.debug(`[DwellTime] Saving final dwell time for tab ${tabId}: ${dwellTimeMs}ms`);
 
                 // Update the tab history with the final dwell time
                 const history = browserState.tabHistory.get(tabId) || [];
@@ -268,12 +273,12 @@ chrome.runtime.onSuspend.addListener(() => {
 
 // Handle browser resume
 chrome.runtime.onStartup.addListener(() => {
-    console.log("[DwellTime] Browser starting up, checking for previous session");
+    globalThis.TabtopiaLogger.debug("[DwellTime] Browser starting up, checking for previous session");
 
     // Try to restore last active tab information
     chrome.storage.local.get(["lastActiveTab"], (result) => {
         if (result.lastActiveTab) {
-            console.log("[DwellTime] Found previous session data:", result.lastActiveTab);
+            globalThis.TabtopiaLogger.debug("[DwellTime] Found previous session data:", result.lastActiveTab);
 
             // Set a reasonable timestamp for the new session
             const previousData = result.lastActiveTab;
@@ -283,7 +288,7 @@ chrome.runtime.onStartup.addListener(() => {
             chrome.tabs.query({}, (tabs) => {
                 for (const tab of tabs) {
                     if (tab.url === previousData.url) {
-                        console.log("[DwellTime] Found matching tab for previous session:", tab.id);
+                        globalThis.TabtopiaLogger.debug("[DwellTime] Found matching tab for previous session:", tab.id);
                         // Initialize tracking with this tab
                         browserState.lastActive = {
                             tabId: tab.id,
@@ -316,19 +321,19 @@ function updateAudioTracking(tabId, isAudible) {
         audioStartTime: null
     };
 
-    console.log(`[AudioTracking] Tab ${tabId} audio state changed: ${audioData.isCurrentlyAudible} -> ${isAudible}`);
+    globalThis.TabtopiaLogger.debug(`[AudioTracking] Tab ${tabId} audio state changed: ${audioData.isCurrentlyAudible} -> ${isAudible}`);
 
     if (isAudible && !audioData.isCurrentlyAudible) {
         // Audio started playing
         audioData.isCurrentlyAudible = true;
         audioData.audioStartTime = currentTime;
-        console.log(`[AudioTracking] Audio started for tab ${tabId}`);
+        globalThis.TabtopiaLogger.debug(`[AudioTracking] Audio started for tab ${tabId}`);
     } else if (!isAudible && audioData.isCurrentlyAudible) {
         // Audio stopped playing
         if (audioData.audioStartTime) {
             const duration = currentTime - audioData.audioStartTime;
             audioData.totalAudioDuration += duration;
-            console.log(`[AudioTracking] Audio stopped for tab ${tabId}, session duration: ${duration}ms, total: ${audioData.totalAudioDuration}ms`);
+            globalThis.TabtopiaLogger.debug(`[AudioTracking] Audio stopped for tab ${tabId}, session duration: ${duration}ms, total: ${audioData.totalAudioDuration}ms`);
         }
         audioData.isCurrentlyAudible = false;
         audioData.audioStartTime = null;
@@ -376,7 +381,7 @@ function initializeActiveTabTracking() {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs && tabs.length > 0) {
             const activeTab = tabs[0];
-            console.log("[DwellTime] Initializing active tab tracking with tab:", activeTab.id);
+            globalThis.TabtopiaLogger.debug("[DwellTime] Initializing active tab tracking with tab:", activeTab.id);
 
             // Set the currently active tab
             browserState.lastActive = {
@@ -401,11 +406,11 @@ const processedNavigations = new Map();
 
 // Global error handlers to ensure service worker stability
 self.addEventListener("error", (event) => {
-    console.error("Uncaught error in service worker:", event.error);
+    globalThis.TabtopiaLogger.error("Uncaught error in service worker:", event.error);
 });
 
 self.addEventListener("unhandledrejection", (event) => {
-    console.error("Unhandled promise rejection:", event.reason);
+    globalThis.TabtopiaLogger.error("Unhandled promise rejection:", event.reason);
 });
 
 /**
@@ -446,12 +451,12 @@ const browserState = {
      * @param {Object} data - Relevant change details
      */
     notifyChange(changeType, data) {
-        console.log(`State change: ${changeType}`, data);
+        globalThis.TabtopiaLogger.debug(`State change: ${changeType}`, data);
         this.listeners.forEach(listener => {
             try {
                 listener(changeType, data);
             } catch (error) {
-                console.error("Error in state listener:", error);
+                globalThis.TabtopiaLogger.error("Error in state listener:", error);
             }
         });
     },
@@ -563,7 +568,7 @@ function scheduleQualifiedRevisitAccess(tab, previousUrl = "") {
         } catch (error) {
             // Tabs frequently disappear during the qualification window.
             if (!String(error?.message || error).includes("No tab with id")) {
-                console.warn("[RevisitStore] qualified access failed", error);
+                globalThis.TabtopiaLogger.warn("[RevisitStore] qualified access failed", error);
             }
         }
     }, REVISIT_QUALIFICATION_MS);
@@ -661,7 +666,7 @@ async function beginOmniboxSession() {
     try {
         await refreshOmniboxSnapshot();
     } catch (error) {
-        console.warn("[Omnibox] failed to snapshot open tabs", error);
+        globalThis.TabtopiaLogger.warn("[Omnibox] failed to snapshot open tabs", error);
     }
 }
 
@@ -729,7 +734,7 @@ async function handleOmniboxInputChanged(text, suggest) {
             recordOmniboxExposure("impression");
         }
     } catch (error) {
-        console.warn("[Omnibox] ranking failed", error);
+        globalThis.TabtopiaLogger.warn("[Omnibox] ranking failed", error);
         suggest([]);
     }
 }
@@ -853,13 +858,13 @@ async function handleOmniboxInputEntered(text) {
         await chrome.tabs.update(requestedId, { active: true });
         scheduleQualifiedRevisitAccess(tab, origin?.url || "");
     } catch (error) {
-        console.warn("[Omnibox] selected tab is no longer available", error);
+        globalThis.TabtopiaLogger.warn("[Omnibox] selected tab is no longer available", error);
         markOmniboxSnapshotDirty();
     }
 }
 
 chrome.omnibox.onInputStarted.addListener(() => {
-    beginOmniboxSession().catch(error => console.warn("[Omnibox] input start failed", error));
+    beginOmniboxSession().catch(error => globalThis.TabtopiaLogger.warn("[Omnibox] input start failed", error));
 });
 chrome.omnibox.onInputChanged.addListener((text, suggest) => {
     handleOmniboxInputChanged(text, suggest);
@@ -1089,7 +1094,7 @@ const faviconQueue = {
             }, delay);
 
         } catch (error) {
-            console.error("Error checking favicon:", error);
+            globalThis.TabtopiaLogger.error("Error checking favicon:", error);
         }
     }
 };
@@ -1115,7 +1120,7 @@ function dispatchTabEvent(eventType, data) {
  */
 function sanitizeTabData(tab) {
     if (!tab || !tab.id) {
-        console.warn("Invalid tab data:", tab);
+        globalThis.TabtopiaLogger.warn("Invalid tab data:", tab);
         return null;
     }
 
@@ -1150,10 +1155,10 @@ function findTabById(tabId) {
     return new Promise((resolve) => {
         chrome.tabs.get(tabId, (tab) => {
             if (chrome.runtime.lastError) {
-                console.log(`Tab ${tabId} not found:`, chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.debug(`Tab ${tabId} not found:`, chrome.runtime.lastError);
                 resolve(null);
             } else {
-                console.log("Found tab:", tab);
+                globalThis.TabtopiaLogger.debug("Found tab:", tab);
                 resolve(tab);
             }
         });
@@ -1166,7 +1171,7 @@ function findTabById(tabId) {
  * @param {Object} edge - Edge data with source and target tabs
  */
 async function updateGraphWithNewEdge(edge) {
-    console.log("Creating new edge:", edge);
+    globalThis.TabtopiaLogger.debug("Creating new edge:", edge);
 
     try {
         const sourceTab = await findTabById(edge.source);
@@ -1202,10 +1207,10 @@ async function updateGraphWithNewEdge(edge) {
             // Save state to persist relationship data
             saveStateToStorage();
 
-            console.log("Added enhanced tab relationship:", browserState.tabRelationships.get(targetTab.id));
+            globalThis.TabtopiaLogger.debug("Added enhanced tab relationship:", browserState.tabRelationships.get(targetTab.id));
         }
     } catch (error) {
-        console.error("Error creating edge:", error);
+        globalThis.TabtopiaLogger.error("Error creating edge:", error);
     }
 }
 
@@ -1216,7 +1221,7 @@ async function updateGraphWithNewEdge(edge) {
  * @param {boolean} isActive - Whether tab is currently active
  */
 function updateTabActivity(tabId, isActive) {
-    console.log("Updating tab timespent", tabId);
+    globalThis.TabtopiaLogger.debug("Updating tab timespent", tabId);
     const now = Date.now();
     const activity = browserState.tabActivityLog.get(tabId) || {
         totalTimeSpent: 0,
@@ -1254,11 +1259,11 @@ function getFaviconUrl(url) {
 // Listen for history changes
 chrome.history.onVisited.addListener((result) => {
     clearRecentHistoryCache().catch(error => {
-        console.warn("[HistoryCache] visit invalidation failed", error);
+        globalThis.TabtopiaLogger.warn("[HistoryCache] visit invalidation failed", error);
     });
     // Add favicon information
     const faviconUrl = getFaviconUrl(result.url);
-    console.log(`New history entry: ${result.url} with favicon: ${faviconUrl}`);
+    globalThis.TabtopiaLogger.debug(`New history entry: ${result.url} with favicon: ${faviconUrl}`);
     // Broadcast the new history entry to any listening tabs
     sendMessageWithErrorHandling({
         type: "newHistoryEntry",
@@ -1272,9 +1277,15 @@ chrome.history.onVisited.addListener((result) => {
 
 chrome.history.onVisitRemoved.addListener((removed) => {
     clearRecentHistoryCache().catch(error => {
-        console.warn("[HistoryCache] removal invalidation failed", error);
+        globalThis.TabtopiaLogger.warn("[HistoryCache] removal invalidation failed", error);
     });
     markOmniboxSnapshotDirty();
+    const awaitingRestore = pendingStartupHistoryRemovals !== null;
+    if (awaitingRestore) pendingStartupHistoryRemovals.push(removed);
+    applyHistoryDeletion(removed);
+    if (!awaitingRestore) persistStateNow().catch(error => {
+        globalThis.TabtopiaLogger.warn("[History] telemetry deletion persistence failed", error);
+    });
 
     // A full History clear is an explicit user deletion boundary. Partial URL
     // removal already removes those destinations from the enumerable Chrome
@@ -1287,9 +1298,25 @@ chrome.history.onVisitRemoved.addListener((removed) => {
         revisitStudy.clear().catch(error => globalThis.TabtopiaLogger.warn("[RevisitStudy] history clear failed", error));
         revisitReady
             .then(store => store?.clear())
-            .catch(error => console.warn("[RevisitStore] history clear failed", error));
+            .catch(error => globalThis.TabtopiaLogger.warn("[RevisitStore] history clear failed", error));
     }
 });
+
+function applyHistoryDeletion(removed) {
+    const cleaned = purgeDeletedHistory(browserState, removed);
+    browserState.tabHistory = cleaned.tabHistory;
+    browserState.tabActivityLog = cleaned.tabActivityLog;
+    browserState.tabRelationships = cleaned.tabRelationships;
+}
+
+function finishHistoryDeletionRestore() {
+    const removals = pendingStartupHistoryRemovals || [];
+    pendingStartupHistoryRemovals = null;
+    for (const removed of removals) applyHistoryDeletion(removed);
+    if (removals.length) persistStateNow().catch(error => {
+        globalThis.TabtopiaLogger.warn("[History] startup deletion persistence failed", error);
+    });
+}
 
 /**
  * Handle tab activation with optimized event flow
@@ -1312,7 +1339,7 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
             const activatedTab = await chrome.tabs.get(activeInfo.tabId);
             scheduleQualifiedRevisitAccess(activatedTab, previousUrl);
         } catch (error) {
-            console.warn("[RevisitStore] could not inspect activated tab", error);
+            globalThis.TabtopiaLogger.warn("[RevisitStore] could not inspect activated tab", error);
         }
         markOmniboxSnapshotDirty();
 
@@ -1322,7 +1349,7 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
 
             // Only update if dwell time is significant (> 500ms)
             if (dwellTimeMs > 500) {
-                console.log(`[DwellTime] Tab ${previousTabId} was active for ${dwellTimeMs}ms`);
+                globalThis.TabtopiaLogger.debug(`[DwellTime] Tab ${previousTabId} was active for ${dwellTimeMs}ms`);
 
                 // Get the URL of the previously active tab
                 const prevTabData = browserState.tabs.get(previousTabId);
@@ -1392,7 +1419,7 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
         browserState.tabActivityLog.set(activeInfo.tabId, activityLog);
 
         // Log for debugging
-        console.log(`Tab ${activeInfo.tabId} focus event recorded in background at ${new Date().toISOString()}`);
+        globalThis.TabtopiaLogger.debug(`Tab ${activeInfo.tabId} focus event recorded in background at ${new Date().toISOString()}`);
 
         // Notify all tabs about this focus event
         sendMessageWithRateLimit({
@@ -1432,7 +1459,7 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
             });
         }, 250); // Delay full processing for better performance
     } catch (error) {
-        console.error("Error in tab activation handler:", error);
+        globalThis.TabtopiaLogger.error("Error in tab activation handler:", error);
     }
 });
 
@@ -1444,7 +1471,7 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
 function handleContentUpdate(data, sender) {
     const { tabId, title, url, favIconUrl } = data;
 
-    console.log("Processing content update:", {
+    globalThis.TabtopiaLogger.debug("Processing content update:", {
         tabId,
         title,
         url,
@@ -1491,7 +1518,7 @@ function handleContentUpdate(data, sender) {
         // Broadcast specific dwell time update if available
         const dwellTimeMs = data.dwellTimeMs;
         if (dwellTimeMs) {
-            console.log(`[DwellTime] Broadcasting dwellTime update for tab ${tabId}, url ${url}: ${dwellTimeMs}ms`);
+            globalThis.TabtopiaLogger.debug(`[DwellTime] Broadcasting dwellTime update for tab ${tabId}, url ${url}: ${dwellTimeMs}ms`);
             sendMessageWithErrorHandling({
                 action: "dwellTimeUpdated",
                 tabId,
@@ -1568,7 +1595,7 @@ function detectURLBarNavigation(url, tabId) {
             // Check transition type - "typed" means URL bar input
             const isURLBar = latestVisit.transition === "typed";
 
-            console.log("Navigation transition detected:", {
+            globalThis.TabtopiaLogger.debug("Navigation transition detected:", {
                 url,
                 tabId,
                 transition: latestVisit.transition,
@@ -1600,7 +1627,7 @@ function updateTabInWindows(tabData) {
             if (tabIndex < 0) {
                 // Add tab to window
                 windowData.tabs.push(tabId);
-                console.log(`Added tab ${tabId} to window ${windowId}`);
+                globalThis.TabtopiaLogger.debug(`Added tab ${tabId} to window ${windowId}`);
             }
         }
     });
@@ -1612,7 +1639,7 @@ function updateTabInWindows(tabData) {
             tabs: [tabId],
             lastUpdate: Date.now()
         });
-        console.log(`Created new window ${tabData.windowId} for tab ${tabId}`);
+        globalThis.TabtopiaLogger.debug(`Created new window ${tabData.windowId} for tab ${tabId}`);
     }
 }
 
@@ -1673,7 +1700,7 @@ function handleLinkContext(message, sender) {
     };
 
     appendBounded(activityLog.events, linkEvent, MAX_ACTIVITY_EVENTS);
-    console.log(`Recorded link interaction in tab ${sender.tab.id}: ${enrichedData.linkText || enrichedData.targetUrl}`);
+    globalThis.TabtopiaLogger.debug(`Recorded link interaction in tab ${sender.tab.id}: ${enrichedData.linkText || enrichedData.targetUrl}`);
 
     // Send this data to any listening components
     sendMessageWithErrorHandling({
@@ -1686,7 +1713,7 @@ function handleLinkContext(message, sender) {
     // This prevents memory leaks while giving enough time for correlation
     setTimeout(() => {
         if (lastClickedLink?.clickTimestamp === clickTimestamp) {
-            console.log("Clearing unused lastClickedLink reference");
+            globalThis.TabtopiaLogger.debug("Clearing unused lastClickedLink reference");
             lastClickedLink = null;
         }
     }, 5000);
@@ -1702,7 +1729,7 @@ chrome.tabs.onCreated.addListener((tab) => {
     const previousActiveTab = browserState.lastActive?.tabId;
 
     if (tab.openerTabId) {
-        console.log(`Tab created: ${tab.id} (opener: ${tab.openerTabId})`);
+        globalThis.TabtopiaLogger.debug(`Tab created: ${tab.id} (opener: ${tab.openerTabId})`);
 
         // Record opener relationship in tabRelationships (was a separate onCreated listener)
         chrome.tabs.get(tab.openerTabId, (openerTab) => {
@@ -1768,7 +1795,7 @@ chrome.tabs.onCreated.addListener((tab) => {
         }
 
         // Log the detected intent context for debugging
-        console.log(`[UserIntent] Classified tab creation as '${intentContext}' based on:`, {
+        globalThis.TabtopiaLogger.debug(`[UserIntent] Classified tab creation as '${intentContext}' based on:`, {
             linkText: lastClickedLink.linkText,
             elementType: lastClickedLink.sourceElementType,
             interactionType: lastClickedLink.interactionType,
@@ -1820,7 +1847,7 @@ chrome.tabs.onCreated.addListener((tab) => {
         }
 
         // Log the detected intent context for non-link clicks
-        console.log(`[UserIntent] Classified non-link tab creation as '${intentContext}' based on:`, {
+        globalThis.TabtopiaLogger.debug(`[UserIntent] Classified non-link tab creation as '${intentContext}' based on:`, {
             pendingUrl: tab.pendingUrl || "(empty)",
             openerTabId: tab.openerTabId,
             isChromePage: tab.pendingUrl?.startsWith("chrome://"),
@@ -1857,7 +1884,7 @@ chrome.tabs.onCreated.addListener((tab) => {
 chrome.windows.onCreated.addListener(async (window) => {
     if (!lastClickedLink) return;
 
-    console.log("New window created:", {
+    globalThis.TabtopiaLogger.debug("New window created:", {
         windowId: window.id,
         context: lastClickedLink
     });
@@ -1865,7 +1892,7 @@ chrome.windows.onCreated.addListener(async (window) => {
     // Wait for the tab to be fully loaded
     const checkTab = async (attempts = 0) => {
         if (attempts > 10) {
-            console.log("Max attempts reached waiting for window tab");
+            globalThis.TabtopiaLogger.debug("Max attempts reached waiting for window tab");
             return;
         }
 
@@ -1915,7 +1942,7 @@ chrome.windows.onCreated.addListener(async (window) => {
                     }
                 });
 
-                console.log("Created edge for new window:", {
+                globalThis.TabtopiaLogger.debug("Created edge for new window:", {
                     edge,
                     tab: tab.id,
                     window: window.id
@@ -1924,7 +1951,7 @@ chrome.windows.onCreated.addListener(async (window) => {
                 lastClickedLink = null; // Clear after use
             }
         } catch (error) {
-            console.error("Error checking new window tab:", error);
+            globalThis.TabtopiaLogger.error("Error checking new window tab:", error);
         }
     };
 
@@ -1941,7 +1968,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
     markOmniboxSnapshotDirty();
     // The new-tab page writes this key but only removes it while it is open.
     chrome.storage.local.remove(`tab_${tabId}`).catch(() => {});
-    console.log("Tab being removed:", {
+    globalThis.TabtopiaLogger.debug("Tab being removed:", {
         tabId,
         removeInfo,
         hasState: browserState.tabs.has(tabId)
@@ -1961,7 +1988,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
         audioData.isCurrentlyAudible = false;
         audioData.audioStartTime = null;
         browserState.tabAudioTracking.set(tabId, audioData);
-        console.log(`[AudioTracking] Finalized audio tracking for removed tab ${tabId}: ${audioData.totalAudioDuration}ms total`);
+        globalThis.TabtopiaLogger.debug(`[AudioTracking] Finalized audio tracking for removed tab ${tabId}: ${audioData.totalAudioDuration}ms total`);
     }
 
     // Send removal event with complete data
@@ -1993,7 +2020,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
         }
     }
 
-    console.log("Tab cleanup complete:", {
+    globalThis.TabtopiaLogger.debug("Tab cleanup complete:", {
         tabId,
         remainingTabs: browserState.tabs.size,
         remainingEdges: tabEdges.size
@@ -2041,16 +2068,16 @@ function notifyTreemap(message) {
             if (contexts.length > 0) {
                 sendMessageWithErrorHandling(message)
                     .then(() => {
-                        console.log("Message sent successfully:", message.action);
+                        globalThis.TabtopiaLogger.debug("Message sent successfully:", message.action);
                     })
                     .catch(() => {
                         // Expected when no active listeners
-                        console.log("No active listeners for message (expected)");
+                        globalThis.TabtopiaLogger.debug("No active listeners for message (expected)");
                     });
             }
         });
     } catch (error) {
-        console.error("Error in notifyTreemap:", error);
+        globalThis.TabtopiaLogger.error("Error in notifyTreemap:", error);
     }
 }
 
@@ -2065,9 +2092,9 @@ function updateBrowserState(data) {
     // Dispatch the event to browser state via notifyChange
     if (browserState && browserState.notifyChange) {
         browserState.notifyChange("navigation", data);
-        console.debug("Browser state updated with navigation data", data);
+        globalThis.TabtopiaLogger.debug("Browser state updated with navigation data", data);
     } else {
-        console.warn("browserState.notifyChange not available, skipping update", data);
+        globalThis.TabtopiaLogger.warn("browserState.notifyChange not available, skipping update", data);
     }
 }
 
@@ -2078,7 +2105,7 @@ chrome.webNavigation.onBeforeNavigate.addListener((details) => {
 
     const linkData = pendingLinkData[details.tabId];
     if (linkData && linkData.href === details.url) {
-        console.debug(`Navigation matched with link data for tab ${details.tabId}`);
+        globalThis.TabtopiaLogger.debug(`Navigation matched with link data for tab ${details.tabId}`);
 
         // Update state with combined data
         updateBrowserState({
@@ -2254,7 +2281,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     }
     // First check if webNavigation already handled this (for URL changes)
     if (changeInfo.url && processedNavigations.has(`${tabId}-${changeInfo.url}-${Date.now() - 1000}`)) {
-        console.log("Skipping duplicate URL change already handled by webNavigation");
+        globalThis.TabtopiaLogger.debug("Skipping duplicate URL change already handled by webNavigation");
         // But still check for favicon even if URL was handled elsewhere
         if (!tab.favIconUrl) {
             faviconQueue.enqueue(tabId, tab.url);
@@ -2262,11 +2289,11 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         return;
     }
 
-    console.log(`Tab updated: ${tabId}`, changeInfo);
+    globalThis.TabtopiaLogger.debug(`Tab updated: ${tabId}`, changeInfo);
 
     // Track audio state changes
     if (changeInfo.audible !== undefined) {
-        console.log(`🔊 [AudioTracking] Tab ${tabId} audible state changed to: ${changeInfo.audible}`);
+        globalThis.TabtopiaLogger.debug(`🔊 [AudioTracking] Tab ${tabId} audible state changed to: ${changeInfo.audible}`);
         updateAudioTracking(tabId, changeInfo.audible);
     }
 
@@ -2275,7 +2302,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.status === "complete" && tab.audible !== undefined) {
         const existingAudioData = browserState.tabAudioTracking.get(tabId);
         if (!existingAudioData && tab.audible) {
-            console.log(`[AudioTracking] Initializing audio tracking for tab ${tabId} (already audible)`);
+            globalThis.TabtopiaLogger.debug(`[AudioTracking] Initializing audio tracking for tab ${tabId} (already audible)`);
             updateAudioTracking(tabId, true);
         }
     }
@@ -2329,7 +2356,7 @@ function sendMessageWithRateLimit(message) {
 
     // Check rate limit
     if (messageCounter >= MESSAGE_RATE_LIMIT) {
-        console.log("Message rate limit exceeded, dropping:", message.action);
+        globalThis.TabtopiaLogger.debug("Message rate limit exceeded, dropping:", message.action);
         return Promise.resolve();
     }
 
@@ -2352,7 +2379,7 @@ function handleUrlChange(tabId, changeInfo, tab) {
                 timestamp: Date.now()
             });
         } catch (err) {
-            console.error("Error processing URL change:", err);
+            globalThis.TabtopiaLogger.error("Error processing URL change:", err);
         }
     }, 0);
 }
@@ -2415,7 +2442,7 @@ chrome.webNavigation.onCommitted.addListener((details) => {
     // Get tab data then record the navigation
     chrome.tabs.get(tabId, (tab) => {
         if (chrome.runtime.lastError) {
-            console.error("Error getting tab:", chrome.runtime.lastError);
+            globalThis.TabtopiaLogger.error("Error getting tab:", chrome.runtime.lastError);
             return;
         }
 
@@ -2486,7 +2513,7 @@ function handleLoadComplete(tabId, tab) {
 
 // Add this after your chrome.tabs.onUpdated listener
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
-    console.log(`Tab ${removedTabId} was replaced by ${addedTabId}`);
+    globalThis.TabtopiaLogger.debug(`Tab ${removedTabId} was replaced by ${addedTabId}`);
 
     // Get the new tab data
     chrome.tabs.get(addedTabId, (tab) => {
@@ -2747,24 +2774,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }));
         return true;
     }
-    console.log("🔍 Background script received message:", message);
-    console.log("🔍 Message action:", message.action);
-    console.log("🔍 Message type:", message.type);
-    console.log("🔍 Sender tab ID:", sender.tab?.id);
+    globalThis.TabtopiaLogger.debug("🔍 Background script received message:", message);
+    globalThis.TabtopiaLogger.debug("🔍 Message action:", message.action);
+    globalThis.TabtopiaLogger.debug("🔍 Message type:", message.type);
+    globalThis.TabtopiaLogger.debug("🔍 Sender tab ID:", sender.tab?.id);
 
     // Handle ping requests for testing
     if (message.action === "ping") {
-        console.log("Ping received from debug tools");
+        globalThis.TabtopiaLogger.debug("Ping received from debug tools");
         sendResponse({ success: true, message: "pong", timestamp: Date.now() });
         return true;
     }
 
     // Handle debug state requests
     if (message.action === "getDebugState") {
-        console.log("✅ getDebugState action detected!");
-        console.log("Message received (getDebugState) from tab", sender.tab.id);
-        console.log("browserState available:", !!browserState);
-        console.log("browserState properties:", browserState ? Object.keys(browserState) : "null");
+        globalThis.TabtopiaLogger.debug("✅ getDebugState action detected!");
+        globalThis.TabtopiaLogger.debug("Message received (getDebugState) from tab", sender.tab.id);
+        globalThis.TabtopiaLogger.debug("browserState available:", !!browserState);
+        globalThis.TabtopiaLogger.debug("browserState properties:", browserState ? Object.keys(browserState) : "null");
 
         // Prepare the response with detailed logging
         const stateToSend = {
@@ -2778,7 +2805,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
 
         // Log what we're sending
-        console.log("Sending debug state response with:", {
+        globalThis.TabtopiaLogger.debug("Sending debug state response with:", {
             "tabHistory": stateToSend.tabHistory ? `present (${Array.isArray(stateToSend.tabHistory) ? "array" : typeof stateToSend.tabHistory})` : "missing",
             "tabRelationships": stateToSend.tabRelationships ? `present (${Array.isArray(stateToSend.tabRelationships) ? "array" : typeof stateToSend.tabRelationships})` : "missing",
             "tabActivityLog": stateToSend.tabActivityLog ? `present (${Array.isArray(stateToSend.tabActivityLog) ? "array" : typeof stateToSend.tabActivityLog})` : "missing",
@@ -2789,7 +2816,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         // Convert Maps to Arrays for serialization if needed
         if (browserState.tabHistory instanceof Map) {
-            console.log("Converting tabHistory Map to Array for serialization");
+            globalThis.TabtopiaLogger.debug("Converting tabHistory Map to Array for serialization");
             const historyArray = [];
             browserState.tabHistory.forEach((entries, tabId) => {
                 entries.forEach(entry => {
@@ -2803,7 +2830,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         if (browserState.tabRelationships instanceof Map) {
-            console.log("Converting tabRelationships Map to Array for serialization");
+            globalThis.TabtopiaLogger.debug("Converting tabRelationships Map to Array for serialization");
             const relationshipsArray = [];
             browserState.tabRelationships.forEach((relationship, tabId) => {
                 relationshipsArray.push({
@@ -2815,7 +2842,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         if (browserState.tabActivityLog instanceof Map) {
-            console.log("Converting tabActivityLog Map to Array for serialization");
+            globalThis.TabtopiaLogger.debug("Converting tabActivityLog Map to Array for serialization");
             const activityArray = [];
             browserState.tabActivityLog.forEach((activities, tabId) => {
                 if (Array.isArray(activities)) {
@@ -2840,9 +2867,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             state: stateToSend
         };
 
-        console.log("Sending response to debug tools:", response);
-        console.log("Response keys:", Object.keys(response));
-        console.log("State keys:", Object.keys(stateToSend));
+        globalThis.TabtopiaLogger.debug("Sending response to debug tools:", response);
+        globalThis.TabtopiaLogger.debug("Response keys:", Object.keys(response));
+        globalThis.TabtopiaLogger.debug("State keys:", Object.keys(stateToSend));
 
         sendResponse(response);
         return true; // Keep the message channel open for async response
@@ -2884,7 +2911,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     // Ensure we have a valid message (check both action and type fields)
     if (!message || (!message.action && !message.type)) {
-        console.warn("Invalid message received:", message);
+        globalThis.TabtopiaLogger.warn("Invalid message received:", message);
         return false;
     }
 
@@ -2905,14 +2932,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Add the event to the events array
         appendBounded(activityLog.events, message.event, MAX_ACTIVITY_EVENTS);
         browserState.tabActivityLog.set(message.tabId, activityLog);
-        console.log(`Tab ${message.tabId} activity updated from message:`, message.event);
+        globalThis.TabtopiaLogger.debug(`Tab ${message.tabId} activity updated from message:`, message.event);
         sendResponse({ success: true });
         return true;
     }
 
     try {
         const messageType = message.type || message.action;
-        console.log(`Message received (${messageType}) from ${sender.tab ? "tab " + sender.tab.id : "extension"}`);
+        globalThis.TabtopiaLogger.debug(`Message received (${messageType}) from ${sender.tab ? "tab " + sender.tab.id : "extension"}`);
 
         switch (messageType) {
             case "contentUpdate":
@@ -2928,7 +2955,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return true;
             case "getTabHistory":
                 if (!message.tabId) {
-                    console.warn("getTabHistory called without tabId", message);
+                    globalThis.TabtopiaLogger.warn("getTabHistory called without tabId", message);
                     sendResponse({ error: "No tabId provided" });
                     return true;
                 }
@@ -2956,17 +2983,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     }));
                 return true; // Prevent fallback handler
             case "getInitialState":
-                console.log("🔍 🔍 🔍 getInitialState request received - AUDIO DEBUG MODE 🔍 🔍 🔍");
+                globalThis.TabtopiaLogger.debug("🔍 🔍 🔍 getInitialState request received - AUDIO DEBUG MODE 🔍 🔍 🔍");
 
                 // Handle getInitialState request with current tabs and bookmark fallback
                 (async () => {
                     try {
                         // Get current tabs from Chrome API
                         const currentTabs = await chrome.tabs.query({});
-                        console.log(`📋 Found ${currentTabs.length} current tabs`);
+                        globalThis.TabtopiaLogger.debug(`📋 Found ${currentTabs.length} current tabs`);
 
                         // Debug: Show current audio tracking state
-                        console.log(`🔊 [getInitialState] Audio tracking map has ${browserState.tabAudioTracking.size} entries:`,
+                        globalThis.TabtopiaLogger.debug(`🔊 [getInitialState] Audio tracking map has ${browserState.tabAudioTracking.size} entries:`,
                             Array.from(browserState.tabAudioTracking.entries()));
 
                         // Transform tabs to the expected format
@@ -2991,7 +3018,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                             // Debug logging for audio data
                             if (tab.audible || audioData.totalAudioDuration > 0 || audioData.isCurrentlyAudible) {
-                                console.log(`🔊 [getInitialState] Tab ${tab.id} audio data:`, {
+                                globalThis.TabtopiaLogger.debug(`🔊 [getInitialState] Tab ${tab.id} audio data:`, {
                                     title: tab.title,
                                     chromeAudible: tab.audible,
                                     trackedAudible: audioData.isCurrentlyAudible,
@@ -3045,11 +3072,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             timestamp: Date.now()
                         };
 
-                        console.log("✅ Sending getInitialState response with", formattedTabs.length, "tabs");
+                        globalThis.TabtopiaLogger.debug("✅ Sending getInitialState response with", formattedTabs.length, "tabs");
                         sendResponse(response);
 
                     } catch (error) {
-                        console.error("❌ Error in getInitialState handler:", error);
+                        globalThis.TabtopiaLogger.error("❌ Error in getInitialState handler:", error);
                         sendResponse({
                             success: false,
                             error: error.message,
@@ -3067,7 +3094,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 return true; // Keep message channel open for async response
             case "getDebugState":
-                console.log("✅ getDebugState case in switch statement triggered!");
+                globalThis.TabtopiaLogger.debug("✅ getDebugState case in switch statement triggered!");
                 // Prepare the response with detailed logging
                 const stateToSend = {
                     tabs: browserState.tabs ? [...browserState.tabs.values()] : [],
@@ -3080,7 +3107,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 // Convert Maps to Arrays for serialization if needed
                 if (browserState.tabHistory instanceof Map) {
-                    console.log("Converting tabHistory Map to Array for serialization");
+                    globalThis.TabtopiaLogger.debug("Converting tabHistory Map to Array for serialization");
                     const historyArray = [];
                     browserState.tabHistory.forEach((entries, tabId) => {
                         entries.forEach(entry => {
@@ -3094,7 +3121,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
 
                 if (browserState.tabRelationships instanceof Map) {
-                    console.log("Converting tabRelationships Map to Array for serialization");
+                    globalThis.TabtopiaLogger.debug("Converting tabRelationships Map to Array for serialization");
                     const relationshipsArray = [];
                     browserState.tabRelationships.forEach((relationship, tabId) => {
                         relationshipsArray.push({
@@ -3106,7 +3133,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
 
                 if (browserState.tabActivityLog instanceof Map) {
-                    console.log("Converting tabActivityLog Map to Array for serialization");
+                    globalThis.TabtopiaLogger.debug("Converting tabActivityLog Map to Array for serialization");
                     const activityArray = [];
                     browserState.tabActivityLog.forEach((activities, tabId) => {
                         if (Array.isArray(activities)) {
@@ -3131,16 +3158,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     state: stateToSend
                 };
 
-                console.log("Sending response to debug tools:", response);
-                console.log("Response keys:", Object.keys(response));
-                console.log("State keys:", Object.keys(stateToSend));
+                globalThis.TabtopiaLogger.debug("Sending response to debug tools:", response);
+                globalThis.TabtopiaLogger.debug("Response keys:", Object.keys(response));
+                globalThis.TabtopiaLogger.debug("State keys:", Object.keys(stateToSend));
 
                 sendResponse(response);
                 return true;
             case "LINK_TEXT_CAPTURED":
                 if (sender.tab) {
                     const tabId = sender.tab.id;
-                    console.debug(`Link text captured in tab ${tabId}:`, message.data);
+                    globalThis.TabtopiaLogger.debug(`Link text captured in tab ${tabId}:`, message.data);
 
                     // Store for correlation with navigation events
                     pendingLinkData[tabId] = message.data;
@@ -3159,7 +3186,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 sendResponse({ success: true });
                 return true;
             case "linkClicked":
-                console.log("Link click detected:", {
+                globalThis.TabtopiaLogger.debug("Link click detected:", {
                     fromUrl: sender.tab.url,
                     toUrl: message.url,
                     tabId: sender.tab.id
@@ -3179,7 +3206,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 const tabId = sender.tab?.id;
                 const windowId = sender.tab?.windowId;
 
-                console.log("Navigation event:", {
+                globalThis.TabtopiaLogger.debug("Navigation event:", {
                     tabId,
                     windowId,
                     url: message.data.targetUrl
@@ -3187,7 +3214,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 // Only proceed if we have a valid tabId
                 if (!tabId) {
-                    console.error("Navigation event missing tabId, cannot process:", message);
+                    globalThis.TabtopiaLogger.error("Navigation event missing tabId, cannot process:", message);
                     sendResponse({ success: false, error: "Missing tabId" });
                     return true;
                 }
@@ -3221,7 +3248,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 if (browserState.heroImages && browserState.heroImages.get && message.url) {
                     const heroImageData = browserState.heroImages.get(message.url);
                     if (heroImageData && heroImageData.images && heroImageData.images.length > 0) {
-                        console.log("🔍 Found hero images in browserState for URL:", message.url, {
+                        globalThis.TabtopiaLogger.debug("🔍 Found hero images in browserState for URL:", message.url, {
                             count: heroImageData.images.length,
                             title: heroImageData.title
                         });
@@ -3237,7 +3264,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         heroImagesStore[message.url].images &&
                         heroImagesStore[message.url].images.length > 0) {
 
-                        console.log("📦 Found hero images in storage for URL:", message.url, {
+                        globalThis.TabtopiaLogger.debug("📦 Found hero images in storage for URL:", message.url, {
                             count: heroImagesStore[message.url].images.length,
                             title: heroImagesStore[message.url].title
                         });
@@ -3257,7 +3284,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return true;
             case "extractContent":
                 // Handle content extraction requests from newtab page
-                console.log("🔍 Content extraction request:", message.url);
+                globalThis.TabtopiaLogger.debug("🔍 Content extraction request:", message.url);
 
                 (async () => {
                     try {
@@ -3269,7 +3296,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             timestamp: Date.now()
                         });
                     } catch (error) {
-                        console.error("Error extracting content in worker:", error);
+                        globalThis.TabtopiaLogger.error("Error extracting content in worker:", error);
                         sendResponse({
                             success: false,
                             error: error.message,
@@ -3282,7 +3309,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             case "storeHeroImages":
                 // Only log hero image extraction if we actually found some images
                 if (message.data.heroImages && message.data.heroImages.length > 0) {
-                    console.log("📸 HERO IMAGE EXTRACTION:", {
+                    globalThis.TabtopiaLogger.debug("📸 HERO IMAGE EXTRACTION:", {
                         url: message.data.url,
                         title: message.data.title,
                         imageCount: message.data.heroImages.length,
@@ -3291,7 +3318,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     });
 
                     // Log the actual images being extracted
-                    console.log("📸 Hero images found:", message.data.heroImages.map(img => ({
+                    globalThis.TabtopiaLogger.debug("📸 Hero images found:", message.data.heroImages.map(img => ({
                         src: img.src.substring(0, 100) + (img.src.length > 100 ? "..." : ""),
                         score: img.score,
                         dimensions: `${img.width}x${img.height}`,
@@ -3304,7 +3331,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         const history = browserState.tabHistory.get(tabId) || [];
                         if (history.length > 0) {
                             const recentNav = history[0];
-                            console.log("📸 Tab history for hero image URL:", {
+                            globalThis.TabtopiaLogger.debug("📸 Tab history for hero image URL:", {
                                 tabId,
                                 dwellTimeMs: recentNav.dwellTimeMs,
                                 dwellTimeFormatted: recentNav.dwellTimeMs ? Math.round(recentNav.dwellTimeMs / 1000) + "s" : "N/A",
@@ -3342,18 +3369,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 persistHeroImageRecord(message.data.url, heroImageData)
                     .then(() => {
-                        console.log("✅ Successfully stored hero images for", message.data.url);
+                        globalThis.TabtopiaLogger.debug("✅ Successfully stored hero images for", message.data.url);
                         sendResponse({ success: true });
                     })
                     .catch(error => {
-                        console.error("❌ Error storing hero images:", error);
+                        globalThis.TabtopiaLogger.error("❌ Error storing hero images:", error);
                         sendResponse({ success: false, error: error.message });
                     });
                 return true; // Prevent fallback handler
 
             case "getAudioTrackingStats":
-                console.log("🔍 getAudioTrackingStats request received");
-                console.log("🔊 [DEBUG] Current tabAudioTracking map:", Array.from(browserState.tabAudioTracking.entries()));
+                globalThis.TabtopiaLogger.debug("🔍 getAudioTrackingStats request received");
+                globalThis.TabtopiaLogger.debug("🔊 [DEBUG] Current tabAudioTracking map:", Array.from(browserState.tabAudioTracking.entries()));
 
                 const audioStats = {
                     totalTrackedTabs: browserState.tabAudioTracking.size,
@@ -3379,7 +3406,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return true;
 
             case "getCurrentAudioDuration":
-                console.log("🔍 getCurrentAudioDuration request received for tab:", message.tabId);
+                globalThis.TabtopiaLogger.debug("🔍 getCurrentAudioDuration request received for tab:", message.tabId);
 
                 if (!message.tabId) {
                     sendResponse({ success: false, error: "Tab ID required" });
@@ -3391,7 +3418,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return true;
 
             case "resetAudioTracking":
-                console.log("🔍 resetAudioTracking request received");
+                globalThis.TabtopiaLogger.debug("🔍 resetAudioTracking request received");
 
                 if (message.tabId) {
                     // Reset specific tab
@@ -3402,7 +3429,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             isCurrentlyAudible: false,
                             audioStartTime: null
                         });
-                        console.log(`[AudioTracking] Reset audio tracking for tab ${message.tabId}`);
+                        globalThis.TabtopiaLogger.debug(`[AudioTracking] Reset audio tracking for tab ${message.tabId}`);
                         sendResponse({ success: true, message: `Audio tracking reset for tab ${message.tabId}` });
                     } else {
                         sendResponse({ success: false, error: `No audio tracking data found for tab ${message.tabId}` });
@@ -3410,7 +3437,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 } else {
                     // Reset all audio tracking
                     browserState.tabAudioTracking.clear();
-                    console.log("[AudioTracking] Reset all audio tracking data");
+                    globalThis.TabtopiaLogger.debug("[AudioTracking] Reset all audio tracking data");
                     sendResponse({ success: true, message: "All audio tracking data reset" });
                 }
 
@@ -3418,12 +3445,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 return true;
 
             default:
-                console.warn("Unknown message type:", messageType);
+                globalThis.TabtopiaLogger.warn("Unknown message type:", messageType);
                 sendResponse({ received: true, error: "Unknown message type" });
                 return true; // Prevent fallback handler
         }
     } catch (error) {
-        console.error("Error handling message:", error);
+        globalThis.TabtopiaLogger.error("Error handling message:", error);
         // Always send a response to close the message channel properly
         sendResponse({ success: false, error: error.toString() });
         return true;
@@ -3455,11 +3482,11 @@ function sendMessageWithErrorHandling(message) {
             if (error && error.message && error.message.includes("Receiving end does not exist")) {
                 if (!isSilent) {
                     // Debug level only - this is an expected condition when no receivers
-                    console.debug("Message sent but no receivers available:", message.action || message.type);
+                    globalThis.TabtopiaLogger.debug("Message sent but no receivers available:", message.action || message.type);
                 }
             } else {
                 // Log other errors as actual problems
-                console.error("Error sending message:", error);
+                globalThis.TabtopiaLogger.error("Error sending message:", error);
             }
             return null;
         });
@@ -3467,7 +3494,7 @@ function sendMessageWithErrorHandling(message) {
         // Race between the message and the timeout
         return Promise.race([messagePromise, timeoutPromise]);
     } catch (error) {
-        console.log("Error in sendMessageWithErrorHandling:", error);
+        globalThis.TabtopiaLogger.debug("Error in sendMessageWithErrorHandling:", error);
         return Promise.resolve(null);
     }
 }
@@ -3522,14 +3549,14 @@ function cleanupDataStructures() {
             }
         }
 
-        console.log("Data structures cleaned up:", {
+        globalThis.TabtopiaLogger.debug("Data structures cleaned up:", {
             tabs: browserState.tabs.size,
             edges: tabEdges.size,
             processedNavigations: processedNavigations.size,
             webRequestData: webRequestData.size
         });
     } catch (error) {
-        console.error("Error in cleanup:", error);
+        globalThis.TabtopiaLogger.error("Error in cleanup:", error);
     }
 }
 
@@ -3613,7 +3640,7 @@ function recordNavigation(details) {
 
         // Broadcast specific dwell time update if available
         if (dwellTimeMs) {
-            console.log(`[DwellTime] Broadcasting dwellTime update for tab ${tabId}, url ${url}: ${dwellTimeMs}ms`);
+            globalThis.TabtopiaLogger.debug(`[DwellTime] Broadcasting dwellTime update for tab ${tabId}, url ${url}: ${dwellTimeMs}ms`);
             sendMessageWithErrorHandling({
                 action: "dwellTimeUpdated",
                 tabId,
@@ -3626,7 +3653,7 @@ function recordNavigation(details) {
         // Handle different navigation types
         processNavigationType(tabId, url, transitionType, transitionQualifiers);
     } catch (error) {
-        console.error("Error recording navigation:", error);
+        globalThis.TabtopiaLogger.error("Error recording navigation:", error);
     }
 }
 
@@ -3685,7 +3712,7 @@ function logNavigation(tabId, type, data) {
 
 // Add this listener if it doesn't exist yet
 chrome.tabs.onMoved.addListener((tabId, moveInfo) => {
-    console.log(`Tab ${tabId} moved:`, moveInfo);
+    globalThis.TabtopiaLogger.debug(`Tab ${tabId} moved:`, moveInfo);
 
     chrome.tabs.get(tabId, (tab) => {
         if (chrome.runtime.lastError) return;
@@ -3720,10 +3747,10 @@ chrome.tabs.onMoved.addListener((tabId, moveInfo) => {
  */
 async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
     try {
-        console.log("🔧 Worker extracting content for:", url);
+        globalThis.TabtopiaLogger.debug("🔧 Worker extracting content for:", url);
 
         if (url.startsWith("chrome://") || url.startsWith("chrome-extension://") || url.startsWith("file://")) {
-            console.log("⏭️ Skipping restricted URL in worker:", url);
+            globalThis.TabtopiaLogger.debug("⏭️ Skipping restricted URL in worker:", url);
             return null;
         }
 
@@ -3747,22 +3774,22 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
                 });
 
                 if (tabs.length > 0) {
-                    console.log(`🔍 Worker found ${tabs.length} tabs for domain ${domain}`);
+                    globalThis.TabtopiaLogger.debug(`🔍 Worker found ${tabs.length} tabs for domain ${domain}`);
                 }
             } catch (e) {
-                console.warn("Error in worker domain search:", e);
+                globalThis.TabtopiaLogger.warn("Error in worker domain search:", e);
             }
         }
 
         // Strategy 3: If no tabs found, try to get content from history/bookmarks
         if (!tabs || tabs.length === 0) {
             if (exactOnly) return null; // the tab closed between caller's check and ours
-            console.log("📚 No tabs found, trying metadata extraction in worker");
+            globalThis.TabtopiaLogger.debug("📚 No tabs found, trying metadata extraction in worker");
             return await extractContentFromMetadataInWorker(url);
         }
 
         const tab = tabs[0];
-        console.log("🎯 Worker targeting tab:", tab.id, tab.url);
+        globalThis.TabtopiaLogger.debug("🎯 Worker targeting tab:", tab.id, tab.url);
 
         try {
             // Enhanced content extraction script with worker privileges
@@ -3770,8 +3797,6 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
                 target: { tabId: tab.id },
                 func: () => {
                     try {
-                        console.log("📄 Worker script executing in tab");
-
                         let content = "";
 
                         // Strategy 1: Try semantic HTML5 elements first
@@ -3785,7 +3810,6 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
                             for (const element of elements) {
                                 if (element && element.innerText.trim().length > 300) {
                                     content = element.innerText.trim();
-                                    console.log(`✅ Found content via ${selector}: ${content.length} chars`);
                                     break;
                                 }
                             }
@@ -3805,7 +3829,6 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
                                 const element = document.querySelector(selector);
                                 if (element && element.innerText.trim().length > 200) {
                                     content = element.innerText.trim();
-                                    console.log(`✅ Found content via ${selector}: ${content.length} chars`);
                                     break;
                                 }
                             }
@@ -3813,8 +3836,6 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
 
                         // Strategy 3: Smart body traversal with content filtering
                         if (!content && document.body) {
-                            console.log("📝 Trying smart body traversal");
-
                             // Get all text nodes with smart filtering
                             const walker = document.createTreeWalker(
                                 document.body,
@@ -3865,13 +3886,10 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
                             }
 
                             content = textContent.trim();
-                            console.log(`📝 Smart traversal found ${content.length} chars from ${counter} nodes`);
                         }
 
                         // Strategy 4: Enhanced metadata extraction
                         if (!content || content.length < 100) {
-                            console.log("🏷️ Trying enhanced metadata extraction");
-
                             const metadataParts = [];
 
                             // Page title
@@ -3917,7 +3935,6 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
 
                             if (metadataParts.length > 0) {
                                 content = metadataParts.join(". ");
-                                console.log(`🏷️ Metadata extraction: ${content.length} chars from ${metadataParts.length} parts`);
                             }
                         }
 
@@ -3929,15 +3946,12 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
                                 .replace(/\n{3,}/g, "\n\n") // Limit consecutive newlines
                                 .trim();
 
-                            console.log(`🎉 Worker extraction successful: ${content.length} characters`);
                             return content;
                         } else {
-                            console.log("⚠️ Worker extraction insufficient content");
                             return null;
                         }
 
                     } catch (err) {
-                        console.error("💥 Worker script error:", err);
                         return null;
                     }
                 }
@@ -3946,21 +3960,21 @@ async function extractTabContentInWorker(url, { exactOnly = false } = {}) {
             const extractedContent = results?.[0]?.result;
 
             if (extractedContent && extractedContent.length > 50) {
-                console.log(`✅ Worker successfully extracted ${extractedContent.length} characters from tab ${tab.id}`);
+                globalThis.TabtopiaLogger.debug(`✅ Worker successfully extracted ${extractedContent.length} characters from tab ${tab.id}`);
                 return extractedContent;
             } else {
-                console.log("⚠️ Worker tab extraction insufficient, trying metadata fallback");
+                globalThis.TabtopiaLogger.debug("⚠️ Worker tab extraction insufficient, trying metadata fallback");
                 return await extractContentFromMetadataInWorker(url);
             }
 
         } catch (scriptError) {
-            console.warn("🚫 Worker script injection failed:", scriptError.message);
+            globalThis.TabtopiaLogger.warn("🚫 Worker script injection failed:", scriptError.message);
             // Try metadata extraction as fallback
             return await extractContentFromMetadataInWorker(url);
         }
 
     } catch (error) {
-        console.error("💥 Worker content extraction error:", error);
+        globalThis.TabtopiaLogger.error("💥 Worker content extraction error:", error);
         // Final fallback
         return await extractContentFromMetadataInWorker(url);
     }
@@ -4099,7 +4113,7 @@ async function extractStructuredTabView(tabId, view) {
  */
 async function extractContentFromMetadataInWorker(url) {
     try {
-        console.log("📊 Worker metadata extraction for:", url);
+        globalThis.TabtopiaLogger.debug("📊 Worker metadata extraction for:", url);
 
         let content = "";
 
@@ -4205,7 +4219,7 @@ async function extractContentFromMetadataInWorker(url) {
             content += ". ";
 
         } catch (e) {
-            console.warn("Error in worker URL analysis:", e);
+            globalThis.TabtopiaLogger.warn("Error in worker URL analysis:", e);
         }
 
         // If still minimal content, create descriptive fallback
@@ -4214,11 +4228,11 @@ async function extractContentFromMetadataInWorker(url) {
             content = `This webpage from ${domain} contains content that could not be directly extracted. The page likely contains information relevant to the site's topic and purpose, and may include text, articles, or other content that would be useful for understanding the subject matter discussed on this domain.`;
         }
 
-        console.log(`📊 Worker metadata extraction generated ${content.length} characters`);
+        globalThis.TabtopiaLogger.debug(`📊 Worker metadata extraction generated ${content.length} characters`);
         return content.trim();
 
     } catch (error) {
-        console.error("💥 Worker metadata extraction error:", error);
+        globalThis.TabtopiaLogger.error("💥 Worker metadata extraction error:", error);
         // Ultimate fallback
         const domain = url.split("/")[2]?.replace(/^www\./, "") || "unknown";
         return `This is a webpage from ${domain} that contains content related to the site's topic and purpose.`;
@@ -4243,7 +4257,7 @@ async function persistHeroImageRecord(url, record) {
             maxEntries: HERO_IMAGE_EMERGENCY_LIMIT
         });
         await chrome.storage.local.set({ heroImages: emergencyStore });
-        console.warn(`[Storage] Hero recall compacted to ${Object.keys(emergencyStore).length} pages after quota pressure`);
+        globalThis.TabtopiaLogger.warn(`[Storage] Hero recall compacted to ${Object.keys(emergencyStore).length} pages after quota pressure`);
     }
 }
 
@@ -4260,7 +4274,7 @@ async function repairStoragePressure() {
     try {
         liveTabIds = (await chrome.tabs.query({})).map(tab => tab.id).filter(Number.isFinite);
     } catch (error) {
-        console.warn("[Storage] live-tab lookup failed during repair; retaining bounded state by recency", error);
+        globalThis.TabtopiaLogger.warn("[Storage] live-tab lookup failed during repair; retaining bounded state by recency", error);
     }
 
     // Neither key has a consumer. Removing them first creates headroom for the
@@ -4308,13 +4322,13 @@ async function repairStoragePressure() {
             if (staleKeys.length > 0) await chrome.storage.local.remove(staleKeys);
             prunedTabKeys = staleKeys.length;
         } catch (error) {
-            console.warn("[Storage] stale tab-activity prune failed", error);
+            TabtopiaLogger.warn("[Storage] stale tab-activity prune failed", error);
         }
     }
 
     const bytesAfter = await storageBytesInUse();
     const stateBytes = compactedState ? storageByteLength(compactedState) : 0;
-    console.info(
+    globalThis.TabtopiaLogger.info(
         `[Storage] Startup retention ${bytesBefore} → ${bytesAfter} bytes; `
         + `${stateBytes} browserState bytes, ${Object.keys(compactedHeroes).length} hero pages, `
         + `${prunedTabKeys} stale tab-activity keys removed`
@@ -4347,7 +4361,7 @@ function saveStateToStorage() {
     pendingSaveTimer = setTimeout(() => {
         pendingSaveTimer = null;
         persistStateNow().catch(error => {
-            console.error("Error saving browserState:", error);
+            globalThis.TabtopiaLogger.error("Error saving browserState:", error);
         });
         // Mirror the debounced save to the local MCP bridge: same trigger, so
         // the server's live-status snapshot is at most save-debounce stale
@@ -4423,16 +4437,18 @@ async function buildStatusSnapshot() {
  */
 async function persistStateNow() {
     await storageRepairReady;
-    console.log("Saving bounded browserState to persistent storage...");
+    globalThis.TabtopiaLogger.debug("Saving bounded browserState to persistent storage...");
 
-    const rawState = serializeBrowserState();
     let liveTabIds;
     try {
         liveTabIds = (await chrome.tabs.query({})).map(tab => tab.id).filter(Number.isFinite);
     } catch (error) {
-        console.warn("[Storage] live-tab lookup failed during save; retaining bounded state by recency", error);
+        globalThis.TabtopiaLogger.warn("[Storage] live-tab lookup failed during save; retaining bounded state by recency", error);
     }
 
+    // Serialize after the async lookup: a history deletion during that wait
+    // must not be overwritten by a previously captured state snapshot.
+    const rawState = serializeBrowserState();
     let stateToSave = compactBrowserState(rawState, { liveTabIds });
     try {
         await chrome.storage.local.set({
@@ -4449,7 +4465,7 @@ async function persistStateNow() {
         const emergencyHeroes = compactHeroImageStore(stored.heroImages, { maxEntries: HERO_IMAGE_EMERGENCY_LIMIT });
         await chrome.storage.local.set({ heroImages: emergencyHeroes });
 
-        stateToSave = compactBrowserState(rawState, {
+        stateToSave = compactBrowserState(serializeBrowserState(), {
             liveTabIds,
             maxBytes: 512 * 1024,
             maxTabs: 64,
@@ -4462,13 +4478,13 @@ async function persistStateNow() {
             browserState: stateToSave,
             lastStateSave: stateToSave.lastSaved
         });
-        console.warn(
+        globalThis.TabtopiaLogger.warn(
             "[Storage] Emergency retention recovered quota; "
             + `${storageByteLength(stateToSave)} browserState bytes, ${Object.keys(emergencyHeroes).length} hero pages`
         );
     }
 
-    console.log(`✅ browserState saved (${storageByteLength(stateToSave)} bytes)`);
+    globalThis.TabtopiaLogger.debug(`✅ browserState saved (${storageByteLength(stateToSave)} bytes)`);
 }
 
 function serializeBrowserState() {
@@ -4502,11 +4518,12 @@ function serializeBrowserState() {
  */
 function loadStateFromStorage() {
     try {
-        console.log("Loading browserState from persistent storage...");
+        globalThis.TabtopiaLogger.debug("Loading browserState from persistent storage...");
 
         chrome.storage.local.get(["browserState", "heroImages"], (result) => {
             if (chrome.runtime.lastError) {
-                console.error("Error loading browserState:", chrome.runtime.lastError);
+                globalThis.TabtopiaLogger.error("Error loading browserState:", chrome.runtime.lastError);
+                finishHistoryDeletionRestore();
                 return;
             }
 
@@ -4515,15 +4532,16 @@ function loadStateFromStorage() {
             Object.entries(compactHeroImageStore(result.heroImages)).forEach(([url, imageData]) => {
                 browserState.heroImages.set(url, imageData);
             });
-            console.log(`Restored ${browserState.heroImages.size} hero images`);
+            globalThis.TabtopiaLogger.debug(`Restored ${browserState.heroImages.size} hero images`);
 
             const savedState = result.browserState;
             if (!savedState) {
-                console.log("No saved browserState found, starting fresh");
+                globalThis.TabtopiaLogger.debug("No saved browserState found, starting fresh");
+                finishHistoryDeletionRestore();
                 return;
             }
 
-            console.log("Found saved browserState, restoring data...");
+            globalThis.TabtopiaLogger.debug("Found saved browserState, restoring data...");
 
             // Restore tabHistory
             if (savedState.tabHistory) {
@@ -4531,7 +4549,7 @@ function loadStateFromStorage() {
                 Object.entries(savedState.tabHistory).forEach(([tabId, entries]) => {
                     browserState.tabHistory.set(parseInt(tabId), entries);
                 });
-                console.log(`Restored ${browserState.tabHistory.size} tab history entries`);
+                globalThis.TabtopiaLogger.debug(`Restored ${browserState.tabHistory.size} tab history entries`);
             }
 
             // Restore tabRelationships
@@ -4540,7 +4558,7 @@ function loadStateFromStorage() {
                 Object.entries(savedState.tabRelationships).forEach(([tabId, relationship]) => {
                     browserState.tabRelationships.set(parseInt(tabId), relationship);
                 });
-                console.log(`Restored ${browserState.tabRelationships.size} tab relationships`);
+                globalThis.TabtopiaLogger.debug(`Restored ${browserState.tabRelationships.size} tab relationships`);
             }
 
             // Restore tabActivityLog — canonical shape is an object per tab:
@@ -4563,7 +4581,7 @@ function loadStateFromStorage() {
                             navigations: []
                         });
                     } else {
-                        console.warn(`[LoadState] Invalid activity log for tab ${tabId}, resetting to canonical shape`);
+                        globalThis.TabtopiaLogger.warn(`[LoadState] Invalid activity log for tab ${tabId}, resetting to canonical shape`);
                         browserState.tabActivityLog.set(id, {
                             totalTimeSpent: 0,
                             firstSeen: Date.now(),
@@ -4573,7 +4591,7 @@ function loadStateFromStorage() {
                         });
                     }
                 });
-                console.log(`Restored ${browserState.tabActivityLog.size} tab activity logs`);
+                globalThis.TabtopiaLogger.debug(`Restored ${browserState.tabActivityLog.size} tab activity logs`);
             }
 
             // Restore tabAudioTracking
@@ -4588,7 +4606,7 @@ function loadStateFromStorage() {
                     };
                     browserState.tabAudioTracking.set(parseInt(tabId), restoredAudioData);
                 });
-                console.log(`Restored ${browserState.tabAudioTracking.size} audio tracking entries`);
+                globalThis.TabtopiaLogger.debug(`Restored ${browserState.tabAudioTracking.size} audio tracking entries`);
             }
 
             // Restore lastActive if recent (within last hour)
@@ -4596,15 +4614,17 @@ function loadStateFromStorage() {
                 const timeSinceSave = Date.now() - savedState.lastSaved;
                 if (timeSinceSave < 3600000) { // 1 hour
                     browserState.lastActive = savedState.lastActive;
-                    console.log("Restored lastActive tab state");
+                    globalThis.TabtopiaLogger.debug("Restored lastActive tab state");
                 }
             }
 
-            console.log("✅ browserState restoration complete");
+            finishHistoryDeletionRestore();
+            globalThis.TabtopiaLogger.debug("✅ browserState restoration complete");
         });
 
     } catch (error) {
-        console.error("Error in loadStateFromStorage:", error);
+        globalThis.TabtopiaLogger.error("Error in loadStateFromStorage:", error);
+        finishHistoryDeletionRestore();
     }
 }
 
@@ -4632,7 +4652,7 @@ function extractContentFromPage() {
         const element = document.querySelector(selector);
         if (element && element.innerText.trim().length > 300) {
             content = element.innerText.trim();
-            console.log(`✅ Found content via ${selector}: ${content.length} chars`);
+            globalThis.TabtopiaLogger.debug(`✅ Found content via ${selector}: ${content.length} chars`);
             break;
         }
     }
@@ -4672,7 +4692,7 @@ function updateAudioBasedDwellTime() {
     const currentTime = Date.now();
     let updatesCount = 0;
 
-    console.log("[AudioDwellTime] Starting periodic audio-based dwell time update");
+    globalThis.TabtopiaLogger.debug("[AudioDwellTime] Starting periodic audio-based dwell time update");
 
     // Get currently active tab to exclude from background audio processing
     const activeTabId = browserState.lastActive?.tabId;
@@ -4685,7 +4705,7 @@ function updateAudioBasedDwellTime() {
 
         // Skip the currently active tab (already tracked by normal dwell time)
         if (tabId === activeTabId) {
-            console.log(`[AudioDwellTime] Skipping active tab ${tabId}`);
+            globalThis.TabtopiaLogger.debug(`[AudioDwellTime] Skipping active tab ${tabId}`);
             return;
         }
 
@@ -4702,7 +4722,7 @@ function updateAudioBasedDwellTime() {
         const tabHistory = browserState.tabHistory.get(tabId);
 
         if (!tabData || !tabHistory || tabHistory.length === 0) {
-            console.warn(`[AudioDwellTime] No tab data/history for tab ${tabId}`);
+            globalThis.TabtopiaLogger.warn(`[AudioDwellTime] No tab data/history for tab ${tabId}`);
             return;
         }
 
@@ -4728,7 +4748,7 @@ function updateAudioBasedDwellTime() {
         audioData.audioStartTime = currentTime;
         browserState.tabAudioTracking.set(tabId, audioData);
 
-        console.log(`[AudioDwellTime] Updated tab ${tabId}: +${audioContribution}ms audio dwell time (total: ${newDwellTime}ms)`);
+        globalThis.TabtopiaLogger.debug(`[AudioDwellTime] Updated tab ${tabId}: +${audioContribution}ms audio dwell time (total: ${newDwellTime}ms)`);
 
         // Broadcast the dwell time update
         sendMessageWithErrorHandling({
@@ -4744,9 +4764,9 @@ function updateAudioBasedDwellTime() {
     });
 
     if (updatesCount > 0) {
-        console.log(`[AudioDwellTime] Updated ${updatesCount} tabs with audio-based dwell time`);
+        globalThis.TabtopiaLogger.debug(`[AudioDwellTime] Updated ${updatesCount} tabs with audio-based dwell time`);
         saveStateToStorage(); // Persist the updates
     } else {
-        console.log("[AudioDwellTime] No background audio tabs to update");
+        globalThis.TabtopiaLogger.debug("[AudioDwellTime] No background audio tabs to update");
     }
 }

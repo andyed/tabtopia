@@ -4,6 +4,16 @@ const path = require("path");
 const { test, expect, launchExtensionContext, ARCHIVE_SNAPSHOT_VERSION } = require("./fixtures");
 
 test.describe("landmarks view", () => {
+  test("keeps debug tools out of the visible UI while retaining keyboard access", async ({ context, extensionId }) => {
+    const stars = await context.newPage();
+    await stars.goto(`chrome-extension://${extensionId}/src/newtab/stars.html`, { waitUntil: "domcontentloaded" });
+
+    await expect(stars.locator("#debug-link")).toHaveCount(0);
+    expect(await stars.evaluate(() => globalThis.TabtopiaLogger?.getLevel())).toBe("off");
+    await stars.keyboard.press("Alt+d");
+    await expect(stars).toHaveURL(/\/debug\.html$/);
+  });
+
   test("maps bookmarks and reveals the selected context trail", async ({ context, extensionId, server }) => {
     const fixturePages = [];
     for (const slug of ["/alpha", "/beta", "/gamma"]) {

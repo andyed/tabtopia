@@ -194,10 +194,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             // first paint, so this must not be awaited before drawTreemap.
             loadNanoSummariesFromStorage();
         } else {
-            console.error("Invalid data structure:", categorizedDataCache);
+            globalThis.TabtopiaLogger.error("Invalid data structure:", categorizedDataCache);
         }
     } catch (error) {
-        console.error("Error initializing page:", error);
+        globalThis.TabtopiaLogger.error("Error initializing page:", error);
     }
 });
 
@@ -230,7 +230,7 @@ async function fetchHistoryData(limit, startTime) {
                         });
                     })
                 )).then(detailedHistoryItems => {
-                    console.log("Detailed history items with transitions:", detailedHistoryItems);
+                    globalThis.TabtopiaLogger.debug("Detailed history items with transitions:", detailedHistoryItems);
                     resolve(detailedHistoryItems);
                 });
             }
@@ -282,7 +282,7 @@ async function fetchActiveWindowsAndTabs() {
                 }))
             })));
 
-            console.log("Active windows and tabs with time spent:", activeWindows);
+            globalThis.TabtopiaLogger.debug("Active windows and tabs with time spent:", activeWindows);
             resolve(activeWindows);
         });
     });
@@ -351,7 +351,7 @@ function categorizeHistoryData(data) {
     });
 
     // Debug output
-    console.log("Categorized Data:", {
+    globalThis.TabtopiaLogger.debug("Categorized Data:", {
         activeWindows: activeWindowsAndTabs,
         windowSwimlanes,
         historySwimlane,
@@ -416,7 +416,7 @@ function updateReadoutText(text) {
 // Add navigation event listeners
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.status === "complete" && tab.url) {
-        console.log("Tab updated:", tab); // Debug
+        globalThis.TabtopiaLogger.debug("Tab updated:", tab); // Debug
         updateTimelineWithNavigation(tab);
 
         const window = state.activeWindows.find(w => w.id === tab.windowId);
@@ -468,7 +468,7 @@ async function updateTimelineWithNavigation(tab) {
             await initializeApp();
             return;
         }
-        console.log("Updating timeline with navigation:", tab); // Debug
+        globalThis.TabtopiaLogger.debug("Updating timeline with navigation:", tab); // Debug
 
         const newNavigation = {
             url: tab.url,
@@ -485,12 +485,12 @@ async function updateTimelineWithNavigation(tab) {
             currentData.windowSwimlanes[tab.windowId] = [];
         }
         currentData.windowSwimlanes[tab.windowId].push(newNavigation);
-        console.log("Updated window swimlanes:", currentData.windowSwimlanes); // Debug
+        globalThis.TabtopiaLogger.debug("Updated window swimlanes:", currentData.windowSwimlanes); // Debug
 
         // Update the visualizations
         updateTreemap();
     } catch (error) {
-        console.error("Error updating timeline with navigation:", error);
+        globalThis.TabtopiaLogger.error("Error updating timeline with navigation:", error);
     }
 }
 
@@ -517,7 +517,7 @@ async function syncTabActivity() {
             }
         }
     } catch (error) {
-        console.error("Error syncing tab activity:", error);
+        globalThis.TabtopiaLogger.error("Error syncing tab activity:", error);
     }
 }
 
@@ -619,9 +619,9 @@ function updateGraphWithNewEdge(edge) {
     }
 
     const { windowSwimlanes } = currentData;
-    console.log("Looking up source tab:", edge.source); // Debug
+    globalThis.TabtopiaLogger.debug("Looking up source tab:", edge.source); // Debug
     const sourceTab = findTabById(windowSwimlanes, edge.source);
-    console.log("Looking up target tab:", edge.target); // Debug
+    globalThis.TabtopiaLogger.debug("Looking up target tab:", edge.target); // Debug
     const targetTab = findTabById(windowSwimlanes, edge.target);
 
     if (sourceTab && targetTab && shouldCreateNavigationEdge(targetTab, sourceTab)) {
@@ -633,15 +633,15 @@ function updateGraphWithNewEdge(edge) {
 
 // Find tab by ID in window swimlanes
 function findTabById(windowSwimlanes, tabId) {
-    console.log(`findTabById called with tabId: ${tabId}`);
+    globalThis.TabtopiaLogger.debug(`findTabById called with tabId: ${tabId}`);
     for (const tabs of Object.values(windowSwimlanes)) {
         const tab = tabs.find(t => t.id === tabId);
         if (tab) {
-            console.log(`---Tab found: ${JSON.stringify(tab)}`);
+            globalThis.TabtopiaLogger.debug(`---Tab found: ${JSON.stringify(tab)}`);
             return tab;
         }
     }
-    console.log(`Tab with id ${tabId} not found`);
+    globalThis.TabtopiaLogger.debug(`Tab with id ${tabId} not found`);
     return null;
 }
 
@@ -683,7 +683,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
     });
 
     tabActivityLog.set(tabId, currentActivity);
-    console.log("Tab activity log updated:", tabActivityLog);
+    globalThis.TabtopiaLogger.debug("Tab activity log updated:", tabActivityLog);
 
     // Update the last accessed time in the current data
     if (currentData && currentData.windowSwimlanes[windowId]) {
@@ -724,7 +724,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 // Add this function with the other utility functions
 function shouldCreateNavigationEdge(current, previous) {
-    console.log("--- Considering edge between:", previous, current);
+    globalThis.TabtopiaLogger.debug("--- Considering edge between:", previous, current);
     try {
         // Skip chrome:// and extension URLs
         if (current.url.startsWith("chrome://") ||
@@ -782,7 +782,7 @@ const state = {
 
 // 2. Single update function that handles all state changes
 async function updateTreemapState(changes) {
-    console.log("State update:", {
+    globalThis.TabtopiaLogger.debug("State update:", {
         before: {
             tabCount: state.currentTabCount,
             hasBookmarks: state.needsBookmarks,
@@ -805,7 +805,7 @@ async function updateTreemapState(changes) {
         state.bookmarks = [];
     }
 
-    console.log("State update:", {
+    globalThis.TabtopiaLogger.debug("State update:", {
         after: {
             tabCount: state.currentTabCount,
             hasBookmarks: state.needsBookmarks,
@@ -860,7 +860,7 @@ async function updateTreemapState(changes) {
 
 // Add a central state update handler
 function handleStateUpdate(stateUpdate) {
-    console.log("State update received:", {
+    globalThis.TabtopiaLogger.debug("State update received:", {
         type: stateUpdate.type,
         tabId: stateUpdate.tabId,
         url: stateUpdate.tab?.url,
@@ -874,7 +874,7 @@ function handleStateUpdate(stateUpdate) {
 
     // Force treemap redraw on URL or title changes
     if (stateUpdate.tab && (stateUpdate.changeInfo?.url || stateUpdate.changeInfo?.title)) {
-        console.log("Tab content changed, updating treemap:", {
+        globalThis.TabtopiaLogger.debug("Tab content changed, updating treemap:", {
             tabId: stateUpdate.tabId,
             url: stateUpdate.tab.url,
             title: stateUpdate.tab.title
@@ -900,7 +900,7 @@ async function updateTreemap() {
 // Update the message listener to properly handle responses
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Log incoming message
-    console.log("Newtab received message:", {
+    globalThis.TabtopiaLogger.debug("Newtab received message:", {
         type: message.type,
         action: message.action
     });
@@ -912,7 +912,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             // Send immediate response
             sendResponse({ success: true });
         } catch (error) {
-            console.error("Error handling state update:", error);
+            globalThis.TabtopiaLogger.error("Error handling state update:", error);
             sendResponse({ success: false, error: error.message });
         }
         return false; // We're not using an async response
@@ -926,7 +926,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 sendResponse(result);
             })
             .catch(error => {
-                console.error("Error fetching tab history:", error);
+                globalThis.TabtopiaLogger.error("Error fetching tab history:", error);
                 sendResponse({ error: error.message });
             });
         return true; // Keep the message channel open
@@ -941,14 +941,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // Update window removal handler
 chrome.windows.onRemoved.addListener(async (windowId) => {
     try {
-        console.log("Window removal detected:", {
+        globalThis.TabtopiaLogger.debug("Window removal detected:", {
             windowId,
             existingWindows: state.activeWindows.length,
             cachedWindows: categorizedDataCache?.activeWindows?.length
         });
 
         if (!categorizedDataCache?.activeWindows) {
-            console.warn("No cache data available for window removal");
+            globalThis.TabtopiaLogger.warn("No cache data available for window removal");
             return;
         }
 
@@ -963,7 +963,7 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
             delete categorizedDataCache.windowSwimlanes[windowId];
         }
 
-        console.log("Window counts after removal:", {
+        globalThis.TabtopiaLogger.debug("Window counts after removal:", {
             stateWindows: state.activeWindows.length,
             cachedWindows: categorizedDataCache.activeWindows.length,
             remainingWindows: await getWindowCount()
@@ -974,21 +974,21 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
             // No windows left, show empty state
             document.getElementById("treemap").innerHTML =
                 "<div class=\"empty-state\"><h2>No windows open</h2><p>Open a new window to see your tabs</p></div>";
-            console.log("No windows remaining, showing empty state");
+            globalThis.TabtopiaLogger.debug("No windows remaining, showing empty state");
         } else {
             // Update visualization
             await updateTreemap();
-            console.log("Treemap updated after window removal");
+            globalThis.TabtopiaLogger.debug("Treemap updated after window removal");
         }
     } catch (error) {
-        console.error("Error handling window removal:", error);
+        globalThis.TabtopiaLogger.error("Error handling window removal:", error);
     }
 });
 
 // Add window creation handler
 chrome.windows.onCreated.addListener(async (window) => {
     try {
-        console.log("New window created:", {
+        globalThis.TabtopiaLogger.debug("New window created:", {
             windowId: window.id,
             currentWindows: state.activeWindows.length
         });
@@ -998,14 +998,14 @@ chrome.windows.onCreated.addListener(async (window) => {
             // Force refresh of all window data
             await updateTreemap();
 
-            console.log("Window counts after creation:", {
+            globalThis.TabtopiaLogger.debug("Window counts after creation:", {
                 stateWindows: state.activeWindows.length,
                 cachedWindows: categorizedDataCache.activeWindows.length,
                 actualWindows: await getWindowCount()
             });
         }, 500);
     } catch (error) {
-        console.error("Error handling window creation:", error);
+        globalThis.TabtopiaLogger.error("Error handling window creation:", error);
     }
 });
 
@@ -1015,14 +1015,14 @@ async function getWindowCount() {
         const windows = await chrome.windows.getAll();
         return windows.length;
     } catch (error) {
-        console.error("Error getting window count:", error);
+        globalThis.TabtopiaLogger.error("Error getting window count:", error);
         return 0;
     }
 }
 
 // Update treemap state management to ensure window counts sync properly
 async function refreshTreemapState(changes) {
-    console.log("State update:", {
+    globalThis.TabtopiaLogger.debug("State update:", {
         before: {
             windows: state.activeWindows.length,
             tabCount: state.currentTabCount
@@ -1039,7 +1039,7 @@ async function refreshTreemapState(changes) {
     // Sync with actual window count to ensure accuracy
     const actualWindowCount = await getWindowCount();
     if (actualWindowCount !== state.activeWindows.length) {
-        console.warn("Window count mismatch:", {
+        globalThis.TabtopiaLogger.warn("Window count mismatch:", {
             stateCount: state.activeWindows.length,
             actualCount: actualWindowCount
         });
@@ -1071,7 +1071,7 @@ async function refreshTreemapState(changes) {
         );
     }
 
-    console.log("State after update:", {
+    globalThis.TabtopiaLogger.debug("State after update:", {
         windows: state.activeWindows.length,
         tabCount: state.currentTabCount
     });

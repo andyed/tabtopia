@@ -1,3 +1,5 @@
+import "../logging.js";
+
 /**
  * URL and navigation utility functions for Tabtopia
  */
@@ -56,7 +58,7 @@ export function extractSearchQuery(url) {
 
         return query;
     } catch (e) {
-        console.warn("Error extracting search query:", e);
+        globalThis.TabtopiaLogger.warn("Error extracting search query:", e);
         return null;
     }
 }
@@ -100,7 +102,7 @@ export function isLikelyRedirect(previousUrl, currentUrl) {
 
         return false;
     } catch (e) {
-        console.warn("Error detecting redirect:", e);
+        globalThis.TabtopiaLogger.warn("Error detecting redirect:", e);
         return false;
     }
 }

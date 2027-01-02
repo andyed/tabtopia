@@ -116,3 +116,30 @@ test.describe("development start-page recognition", () => {
     ]));
   });
 });
+
+// Late source enrichment repaints the inspector. User-opened disclosures must
+// survive that refresh, including a deliberately collapsed outer panel.
+test("recognition refresh preserves expanded topology details and keyboard focus", async ({ context, extensionId, server }) => {
+  const article = await context.newPage();
+  await article.goto(`${server}/alpha`);
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/src/newtab/newtab.html#/treemap`);
+  const inspector = page.locator("#startPageStateInspector");
+  const primary = inspector.locator(".state-inspector__primary");
+  await expect(primary).toHaveJSProperty("open", true);
+  const audit = inspector.locator(".neighborhood-audit");
+  await audit.locator(":scope > summary").click();
+  const component = audit.locator(".neighborhood-audit__component").first();
+  await component.locator(":scope > summary").click();
+  await component.locator(":scope > summary").focus();
+  await page.evaluate(() => window.tabtopiaStartPageRecognition.refresh());
+  await expect(audit).toHaveJSProperty("open", true);
+  await expect(component).toHaveJSProperty("open", true);
+  await expect(component.locator(":scope > summary")).toBeFocused();
+
+  await primary.locator(":scope > summary").click();
+  await page.evaluate(() => window.tabtopiaStartPageRecognition.refresh());
+  await expect(primary).toHaveJSProperty("open", false);
+  await expect(audit).toHaveJSProperty("open", true);
+  await expect(component).toHaveJSProperty("open", true);
+});

@@ -7,7 +7,7 @@
 
 // IMMEDIATE and AGGRESSIVE crash suppression
 (function () {
-    console.log("🚫 Initializing ENHANCED crash suppression...");
+    globalThis.TabtopiaLogger.debug("🚫 Initializing ENHANCED crash suppression...");
 
     let suppressionCount = 0;
 
@@ -30,17 +30,17 @@
         const msg = String(message).toLowerCase();
         const isMatch = crashPatterns.some(pattern => msg.includes(pattern.toLowerCase()));
         if (isMatch) {
-            console.log("🔍 [DEBUG] Crash message detected:", message);
+            globalThis.TabtopiaLogger.debug("🔍 [DEBUG] Crash message detected:", message);
         }
         return isMatch;
     }
 
-    function suppressMessage(originalMethod, args) {
+    function suppressMessage(args) {
         const message = args.join(" ");
         if (isCrashMessage(message)) {
             suppressionCount++;
             if (suppressionCount === 1) {
-                originalMethod.call(console, "🚫 [ENHANCED SUPPRESSION] Chrome Summarizer crash detected - suppressing messages");
+                globalThis.TabtopiaLogger.warn("🚫 [ENHANCED SUPPRESSION] Chrome Summarizer crash detected - suppressing messages");
             }
             return true; // Suppressed
         }
@@ -49,25 +49,25 @@
 
     // Override ALL console methods with NUCLEAR suppression
     console.warn = function (...args) {
-        if (!suppressMessage(originalWarn, args)) {
+        if (!suppressMessage(args)) {
             originalWarn.apply(console, args);
         }
     };
 
     console.error = function (...args) {
-        if (!suppressMessage(originalError, args)) {
+        if (!suppressMessage(args)) {
             originalError.apply(console, args);
         }
     };
 
     console.log = function (...args) {
-        if (!suppressMessage(originalLog, args)) {
+        if (!suppressMessage(args)) {
             originalLog.apply(console, args);
         }
     };
 
     console.info = function (...args) {
-        if (!suppressMessage(originalInfo, args)) {
+        if (!suppressMessage(args)) {
             originalInfo.apply(console, args);
         }
     };
@@ -78,7 +78,7 @@
         get(target, prop) {
             if (["warn", "error", "log", "info"].includes(prop)) {
                 return function (...args) {
-                    if (!suppressMessage(target[prop], args)) {
+                    if (!suppressMessage(args)) {
                         return target[prop].apply(target, args);
                     }
                 };
@@ -99,7 +99,7 @@
         if (event.message && isCrashMessage(event.message)) {
             suppressionCount++;
             if (suppressionCount === 1) {
-                console.log("🚫 [ENHANCED SUPPRESSION] Window error event suppressed");
+                globalThis.TabtopiaLogger.debug("🚫 [ENHANCED SUPPRESSION] Window error event suppressed");
             }
             event.preventDefault();
             event.stopPropagation();
@@ -112,7 +112,7 @@
         if (event.reason && isCrashMessage(String(event.reason))) {
             suppressionCount++;
             if (suppressionCount === 1) {
-                console.log("🚫 [ENHANCED SUPPRESSION] Promise rejection suppressed");
+                globalThis.TabtopiaLogger.debug("🚫 [ENHANCED SUPPRESSION] Promise rejection suppressed");
             }
             event.preventDefault();
             return false;
@@ -128,7 +128,7 @@
                 if (args.length > 0 && typeof args[0] === "object" && args[0].message) {
                     if (isCrashMessage(args[0].message)) {
                         suppressionCount++;
-                        console.log("🚫 [ENHANCED SUPPRESSION] Chrome runtime message suppressed");
+                        globalThis.TabtopiaLogger.debug("🚫 [ENHANCED SUPPRESSION] Chrome runtime message suppressed");
                         return;
                     }
                 }
@@ -145,7 +145,7 @@
         if (message && isCrashMessage(message)) {
             suppressionCount++;
             if (suppressionCount === 1) {
-                console.log("🚫 [ENHANCED SUPPRESSION] Global error handler suppressed crash");
+                globalThis.TabtopiaLogger.debug("🚫 [ENHANCED SUPPRESSION] Global error handler suppressed crash");
             }
             return true; // Prevent default error handling
         }
@@ -160,32 +160,32 @@
         suppressionCount: () => suppressionCount,
         reset: () => {
             suppressionCount = 0;
-            console.log("🔄 Enhanced crash suppression reset");
+            globalThis.TabtopiaLogger.debug("🔄 Enhanced crash suppression reset");
         }
     };
 
-    console.log("✅ ENHANCED crash suppression active - monitoring all channels");
+    globalThis.TabtopiaLogger.debug("✅ ENHANCED crash suppression active - monitoring all channels");
 
     // Additional debugging: Log when we detect potential Summarizer API access
     let originalSummarizer = window.Summarizer;
     Object.defineProperty(window, "Summarizer", {
         get() {
             if (originalSummarizer) {
-                console.log("🔍 [DEBUG] Summarizer API accessed");
+                globalThis.TabtopiaLogger.debug("🔍 [DEBUG] Summarizer API accessed");
             }
             return originalSummarizer;
         },
         set(value) {
-            console.log("🔍 [DEBUG] Summarizer API set to:", value);
+            globalThis.TabtopiaLogger.debug("🔍 [DEBUG] Summarizer API set to:", value);
             originalSummarizer = value;
         }
     });
 
     // Monitor for any AI-related property access
     if (window.ai) {
-        console.log("🔍 [DEBUG] window.ai detected at startup");
+        globalThis.TabtopiaLogger.debug("🔍 [DEBUG] window.ai detected at startup");
     }
 
     // Log page load timing
-    console.log("🔍 [DEBUG] Enhanced crash suppression loaded at:", new Date().toISOString());
+    globalThis.TabtopiaLogger.debug("🔍 [DEBUG] Enhanced crash suppression loaded at:", new Date().toISOString());
 })();

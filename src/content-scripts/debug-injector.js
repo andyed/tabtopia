@@ -3,7 +3,7 @@
  * This injects hero image debug functionality into any web page
  */
 
-console.log("🔍 Tabtopia debug injector loaded");
+globalThis.TabtopiaLogger.debug("🔍 Tabtopia debug injector loaded");
 
 // Force hero image extraction
 async function forceExtractHeroImages() {
@@ -38,15 +38,15 @@ async function forceExtractHeroImages() {
       }
     }, (response) => {
       if (chrome.runtime.lastError) {
-        console.error("Error sending hero images:", chrome.runtime.lastError);
+        globalThis.TabtopiaLogger.error("Error sending hero images:", chrome.runtime.lastError);
         alert("❌ Error sending hero images to background script");
       } else {
-        console.log("Successfully sent hero images to background script");
+        globalThis.TabtopiaLogger.debug("Successfully sent hero images to background script");
         alert(`✅ Successfully extracted ${images.length} hero images!`);
       }
     });
   } catch (e) {
-    console.error("Failed to extract hero images:", e);
+    globalThis.TabtopiaLogger.error("Failed to extract hero images:", e);
     alert("❌ Failed to extract hero images: " + e.message);
   }
 }

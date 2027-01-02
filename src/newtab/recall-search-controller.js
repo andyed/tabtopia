@@ -78,7 +78,7 @@ export function createRecallSearchController({
       if (input.value.trim()) run(input.value);
       return sources;
     }).catch(error => {
-      console.warn("[Recall Search] shared sources unavailable", error);
+      globalThis.TabtopiaLogger.warn("[Recall Search] shared sources unavailable", error);
       return sources;
     });
   }

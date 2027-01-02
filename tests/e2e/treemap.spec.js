@@ -44,6 +44,37 @@ async function openApp(context, server) {
 }
 
 test.describe("treemap ↔ readout", () => {
+  test("missing recency data still produces a valid darker stroke", async ({ context }) => {
+    const nt = await context.newPage();
+    const warnings = [];
+    nt.on("console", message => {
+      if (message.type() === "warning") warnings.push(message.text());
+    });
+    await nt.goto("chrome://newtab/", { waitUntil: "domcontentloaded" });
+    await nt.evaluate(() => { window.location.hash = "/treemap"; });
+    await expect(nt.locator(".visualization-container")).toBeVisible();
+
+    await nt.evaluate(async () => {
+      globalThis.TabtopiaLogger.setLevel("warn");
+      const { drawTreemap } = await import(chrome.runtime.getURL("src/newtab/treemap.js"));
+      await drawTreemap({
+        activeWindows: [{
+          id: 1,
+          tabs: [{
+            id: 101,
+            windowId: 1,
+            title: "No Recency Fixture",
+            url: "https://example.test/no-recency"
+          }]
+        }]
+      });
+    });
+
+    const rect = nt.locator(CELL("No Recency Fixture")).locator("rect");
+    await expect(rect).toHaveAttribute("stroke", /.+/);
+    expect(warnings.filter(message => message.includes("Error getting darker color"))).toEqual([]);
+  });
+
   test("parser paints the sidebar shell before treemap layout", async ({ context, server }) => {
     await context.addInitScript(() => {
       window.__startupOrder = [];

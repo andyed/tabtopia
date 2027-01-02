@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
 import vm from "node:vm";
 
 const LOGGER_SOURCE = await readFile(new URL("../../src/logging.js", import.meta.url), "utf8");
@@ -98,4 +99,111 @@ test("runtime changes and persisted changes are bounded to supported levels", as
   assert.throws(() => logger.setLevel("verbose"), /Unsupported Tabtopia log level/);
   await logger.clearLevel({ persist: true });
   assert.deepEqual(writes.at(-1), { type: "remove", key: STORAGE_KEY });
+});
+
+async function javascriptFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const nested = await Promise.all(entries.map(entry => {
+    const entryPath = path.join(directory, entry.name);
+    return entry.isDirectory() ? javascriptFiles(entryPath) : [entryPath];
+  }));
+  return nested.flat().filter(file => file.endsWith(".js"));
+}
+
+test("first-party runtime code routes direct console calls through the logger", async () => {
+  const sourceRoot = path.resolve(new URL("../../src/", import.meta.url).pathname);
+  const excluded = new Set([
+    path.join(sourceRoot, "logging.js"),
+    path.join(sourceRoot, "lib", "d3.min.js"),
+    path.join(sourceRoot, "lib", "lunr.min.js")
+  ]);
+  const vendorRoot = path.join(sourceRoot, "vendor") + path.sep;
+  const directConsoleCall = /console\.[A-Za-z_$][\w$]*\s*\(/;
+  const offenders = [];
+
+  for (const file of await javascriptFiles(sourceRoot)) {
+    // Bundled third-party code keeps its upstream logging.
+    if (excluded.has(file) || file.startsWith(vendorRoot)) continue;
+    if (directConsoleCall.test(await readFile(file, "utf8"))) {
+      offenders.push(path.relative(sourceRoot, file));
+    }
+  }
+
+  assert.deepEqual(offenders, []);
+});
+
+function matchingBrace(source, openingIndex) {
+  let depth = 0;
+  let quote = null;
+  let lineComment = false;
+  let blockComment = false;
+
+  for (let index = openingIndex; index < source.length; index += 1) {
+    const character = source[index];
+    const next = source[index + 1];
+
+    if (lineComment) {
+      if (character === "\n") lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      if (character === "*" && next === "/") {
+        blockComment = false;
+        index += 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (character === "\\") {
+        index += 1;
+      } else if (character === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (character === "/" && next === "/") {
+      lineComment = true;
+      index += 1;
+      continue;
+    }
+    if (character === "/" && next === "*") {
+      blockComment = true;
+      index += 1;
+      continue;
+    }
+    if (["\"", "'", "`"].includes(character)) {
+      quote = character;
+      continue;
+    }
+    if (character === "{") depth += 1;
+    if (character === "}") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+test("executeScript function bodies do not depend on extension-context logging globals", async () => {
+  const sourceRoot = path.resolve(new URL("../../src/", import.meta.url).pathname);
+  const offenders = [];
+
+  for (const file of await javascriptFiles(sourceRoot)) {
+    const source = await readFile(file, "utf8");
+    let searchFrom = 0;
+    while (true) {
+      const callIndex = source.indexOf("chrome.scripting.executeScript", searchFrom);
+      if (callIndex < 0) break;
+      const openingBrace = source.indexOf("{", callIndex);
+      const closingBrace = matchingBrace(source, openingBrace);
+      assert.notEqual(closingBrace, -1, `unmatched executeScript options in ${file}`);
+      const optionsSource = source.slice(openingBrace, closingBrace + 1);
+      if (/\bfunc\s*:/.test(optionsSource) && /\bTabtopiaLogger\b/.test(optionsSource)) {
+        offenders.push(path.relative(sourceRoot, file));
+      }
+      searchFrom = closingBrace + 1;
+    }
+  }
+
+  assert.deepEqual(offenders, []);
 });

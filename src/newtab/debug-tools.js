@@ -7,13 +7,13 @@
 (function() {
   // Wait for DOM to be ready before initializing
   document.addEventListener("DOMContentLoaded", () => {
-    console.log("📊 Tabtopia Debug Tools loading...");
+    globalThis.TabtopiaLogger.debug("📊 Tabtopia Debug Tools loading...");
     initDebugTools();
   });
 
   // Handle the case where DOM is already loaded
   if (document.readyState === "complete" || document.readyState === "interactive") {
-    console.log("📊 Tabtopia Debug Tools loading (DOM already ready)...");
+    globalThis.TabtopiaLogger.debug("📊 Tabtopia Debug Tools loading (DOM already ready)...");
     setTimeout(() => initDebugTools(), 100); // Small delay to ensure browser is ready
   }
 
@@ -33,7 +33,7 @@
     const event = new CustomEvent("tabtopiaDebugReady", { detail: window.tabtopiaDebug });
     document.dispatchEvent(event);
     
-    console.log("✅ Tabtopia Debug Tools loaded - access via window.tabtopiaDebug");
+    globalThis.TabtopiaLogger.debug("✅ Tabtopia Debug Tools loaded - access via window.tabtopiaDebug");
   }
 
   /**
@@ -44,19 +44,20 @@
     return new Promise((resolve) => {
       chrome.storage.local.get(["heroImages"], (result) => {
         const heroImages = result.heroImages || {};
-        console.group("📸 Stored Hero Images");
-        console.log(`Found ${Object.keys(heroImages).length} URLs with hero images`);
+        globalThis.TabtopiaLogger.debug(
+          `📸 Stored hero images for ${Object.keys(heroImages).length} URLs`,
+          heroImages
+        );
         
         // Display image counts and timestamps
         Object.entries(heroImages).forEach(([url, data]) => {
           const date = new Date(data.timestamp);
-          console.groupCollapsed(`${url} (${data.images?.length || 0} images) - ${date.toLocaleString()}`);
-          console.log("Images:", data.images);
-          console.log("Metrics:", data.metrics);
-          console.groupEnd();
+          globalThis.TabtopiaLogger.debug(
+            `${url} (${data.images?.length || 0} images) - ${date.toLocaleString()}`,
+            { images: data.images, metrics: data.metrics }
+          );
         });
-        
-        console.groupEnd();
+
         resolve(heroImages);
       });
     });
@@ -71,7 +72,7 @@
     return new Promise((resolve) => {
       // This will only work when run on a web page (not in the extension pages)
       if (!document.querySelector("img")) {
-        console.warn("No images found on current page");
+        globalThis.TabtopiaLogger.warn("No images found on current page");
         resolve(false);
         return;
       }
@@ -94,13 +95,13 @@
           .slice(0, 5);
         
         if (images.length === 0) {
-          console.warn("No suitable images found for extraction");
+          globalThis.TabtopiaLogger.warn("No suitable images found for extraction");
           resolve(false);
           return;
         }
         
-        console.log("Forcing hero image extraction for:", pageUrl);
-        console.log("Found", images.length, "potential hero images");
+        globalThis.TabtopiaLogger.debug("Forcing hero image extraction for:", pageUrl);
+        globalThis.TabtopiaLogger.debug("Found", images.length, "potential hero images");
         
         // Send to background script
         chrome.runtime.sendMessage({
@@ -115,15 +116,15 @@
           }
         }, (response) => {
           if (chrome.runtime.lastError) {
-            console.error("Error sending hero images:", chrome.runtime.lastError);
+            globalThis.TabtopiaLogger.error("Error sending hero images:", chrome.runtime.lastError);
             resolve(false);
           } else {
-            console.log("Successfully sent hero images to background script");
+            globalThis.TabtopiaLogger.debug("Successfully sent hero images to background script");
             resolve(true);
           }
         });
       } catch (e) {
-        console.error("Failed to force extract hero images:", e);
+        globalThis.TabtopiaLogger.error("Failed to force extract hero images:", e);
         resolve(false);
       }
     });
@@ -137,10 +138,10 @@
     return new Promise((resolve) => {
       chrome.storage.local.set({ heroImages: {} }, () => {
         if (chrome.runtime.lastError) {
-          console.error("Error clearing hero images:", chrome.runtime.lastError);
+          globalThis.TabtopiaLogger.error("Error clearing hero images:", chrome.runtime.lastError);
           resolve(false);
         } else {
-          console.log("✅ All hero images cleared successfully");
+          globalThis.TabtopiaLogger.debug("✅ All hero images cleared successfully");
           resolve(true);
         }
       });
@@ -157,24 +158,25 @@
       // Get the active tab
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab) {
-        console.error("No active tab found");
+        globalThis.TabtopiaLogger.error("No active tab found");
         return { success: false, error: "No active tab found" };
       }
       
-      console.log(`Injecting content scripts into tab ${tab.id} (${tab.url})...`);
+      globalThis.TabtopiaLogger.debug(`Injecting content scripts into tab ${tab.id} (${tab.url})...`);
       
-      // Try to inject our hero-images.js script
+      // Install the shared logger before the classic content script. Paths are
+      // extension-root-relative, matching the manifest entries.
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        files: ["content-scripts/hero-images.js"]
+        files: ["src/logging.js", "src/content-scripts/hero-images.js"]
       });
       
-      console.log("✅ Content scripts injected successfully!");
-      console.log("You can now run tabtopiaConsoleDebug.forceExtractHeroImages() to test");
+      globalThis.TabtopiaLogger.debug("✅ Content scripts injected successfully!");
+      globalThis.TabtopiaLogger.debug("You can now run tabtopiaConsoleDebug.forceExtractHeroImages() to test");
       
       return { success: true };
     } catch (error) {
-      console.error("Failed to inject content scripts:", error);
+      globalThis.TabtopiaLogger.error("Failed to inject content scripts:", error);
       return { success: false, error: error.toString() };
     }
   }

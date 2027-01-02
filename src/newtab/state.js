@@ -113,7 +113,7 @@ export const browserState = {
       return new Promise((resolve) => {
         // Add timeout to prevent hanging if background doesn't respond
         const timeoutId = setTimeout(() => {
-          console.warn("getState timed out after 3 seconds");
+          globalThis.TabtopiaLogger.warn("getState timed out after 3 seconds");
           resolve(this._store); // Use local store if timeout
         }, 3000);
 
@@ -130,14 +130,14 @@ export const browserState = {
             // Return full state
             resolve(this._store);
           } else {
-            console.warn("No response from background script for getState");
+            globalThis.TabtopiaLogger.warn("No response from background script for getState");
             // Return current local state if no response
             resolve(this._store);
           }
         });
       });
     } catch (error) {
-      console.error("Error fetching state:", error);
+      globalThis.TabtopiaLogger.error("Error fetching state:", error);
       return this._getLocalState();
     }
   },
@@ -239,7 +239,7 @@ export const browserState = {
    * @param {Object} action - Action object
    */
   _dispatch(action) {
-    console.log("Action dispatched:", action);
+    globalThis.TabtopiaLogger.debug("Action dispatched:", action);
 
     // Run action through middleware
     let processedAction = action;
@@ -275,7 +275,7 @@ export const browserState = {
           data: data
         });
       } catch (error) {
-        console.error("Error in state listener:", error);
+        globalThis.TabtopiaLogger.error("Error in state listener:", error);
       }
     });
   },
@@ -440,7 +440,7 @@ export const browserState = {
       const finalDwellTimeMs = state.ui.dwellTimeMs !== null ? Number(state.ui.dwellTimeMs) : null;
 
       if (finalDwellTimeMs !== null) {
-        console.log(`[DwellTime] Final value for ${state.ui.url}: ${finalDwellTimeMs}ms (${typeof finalDwellTimeMs}) - source: ${state.ui.dwellTimeSource}`);
+        globalThis.TabtopiaLogger.debug(`[DwellTime] Final value for ${state.ui.url}: ${finalDwellTimeMs}ms (${typeof finalDwellTimeMs}) - source: ${state.ui.dwellTimeSource}`);
       }
 
       // Return the enriched page data
@@ -479,7 +479,7 @@ export const browserState = {
     summaryStored(state, payload) {
       // Handle clear operation
       if (payload.clear) {
-        console.log("Clearing all summaries from state");
+        globalThis.TabtopiaLogger.debug("Clearing all summaries from state");
         return {
           ...state,
           graphData: {
@@ -541,19 +541,19 @@ export const browserState = {
      * @returns {Object} New state
      */
     dwellTimeUpdated(state, payload) {
-      console.log("[DwellTime] Received real-time update:", payload);
+      globalThis.TabtopiaLogger.debug("[DwellTime] Received real-time update:", payload);
 
       const { tabId, url, dwellTimeMs, timestamp } = payload;
 
       // Skip invalid payloads
       if (!tabId || !url || !dwellTimeMs) {
-        console.warn("[DwellTime] Invalid dwell time update payload:", payload);
+        globalThis.TabtopiaLogger.warn("[DwellTime] Invalid dwell time update payload:", payload);
         return state;
       }
 
       // Make sure we have tabHistory data to update
       if (!state.tabHistory || !state.tabHistory.has(tabId)) {
-        console.warn(`[DwellTime] No tab history for tab ${tabId} to update dwellTime`);
+        globalThis.TabtopiaLogger.warn(`[DwellTime] No tab history for tab ${tabId} to update dwellTime`);
         return state;
       }
 
@@ -568,7 +568,7 @@ export const browserState = {
       const updatedTabHistory = tabHistory.map(entry => {
         // Match the navigation entry by URL
         if (entry.url === url) {
-          console.log(`[DwellTime] Updating dwell time for ${url} in tab ${tabId} from ${entry.dwellTimeMs || 0}ms to ${dwellTimeMs}ms`);
+          globalThis.TabtopiaLogger.debug(`[DwellTime] Updating dwell time for ${url} in tab ${tabId} from ${entry.dwellTimeMs || 0}ms to ${dwellTimeMs}ms`);
 
           // Return a new entry with updated dwellTimeMs
           updated = true;
@@ -583,7 +583,7 @@ export const browserState = {
 
       // If we didn't find and update any entries, log a warning
       if (!updated) {
-        console.warn(`[DwellTime] Couldn't find matching navigation entry for ${url} in tab ${tabId}`);
+        globalThis.TabtopiaLogger.warn(`[DwellTime] Couldn't find matching navigation entry for ${url} in tab ${tabId}`);
         return state;
       }
 
@@ -892,7 +892,7 @@ export const browserState = {
       this.faviconCache.set(domain, fetchPromise);
       return fetchPromise;
     } catch (error) {
-      console.warn("Error fetching favicon:", error);
+      globalThis.TabtopiaLogger.warn("Error fetching favicon:", error);
       return null;
     }
   },
@@ -913,8 +913,8 @@ export const browserState = {
   },
 
   async getPageActivityAndReferrals(pageInfoArray, options = { skipRefresh: false }) {
-    console.log(`[PageActivity] Starting getPageActivityAndReferrals for ${pageInfoArray.length} pages (skipRefresh: ${options.skipRefresh})`);
-    console.log("[PageActivity] Current state of _store:", {
+    globalThis.TabtopiaLogger.debug(`[PageActivity] Starting getPageActivityAndReferrals for ${pageInfoArray.length} pages (skipRefresh: ${options.skipRefresh})`);
+    globalThis.TabtopiaLogger.debug("[PageActivity] Current state of _store:", {
       hasTabHistory: !!this._store.tabHistory,
       tabHistorySize: this._store.tabHistory ? this._store.tabHistory.size : 0,
       hasTabActivityLog: !!this._store.tabActivityLog,
@@ -928,7 +928,7 @@ export const browserState = {
       await this.getState();
     }
 
-    console.log("[PageActivity] After getState() refresh:", {
+    globalThis.TabtopiaLogger.debug("[PageActivity] After getState() refresh:", {
       hasTabHistory: !!this._store.tabHistory,
       tabHistorySize: this._store.tabHistory ? this._store.tabHistory.size : 0,
       hasTabActivityLog: !!this._store.tabActivityLog,
@@ -953,7 +953,7 @@ export const browserState = {
       return parts.join(" ");
     }
 
-    console.log(`[PageActivity] Processing activity data for ${pageInfoArray.length} pages`);
+    globalThis.TabtopiaLogger.debug(`[PageActivity] Processing activity data for ${pageInfoArray.length} pages`);
 
     const enrichedPages = pageInfoArray.map(page => {
       let visitTabId = null;
@@ -988,7 +988,7 @@ export const browserState = {
       let dwellTimeSource = dwellTimeMs ? "existing-metadata" : "unknown";
 
       // Debug the navigation entries
-      console.log(`[DwellTime DEBUG] Navigation entries for ${page.url}:`, {
+      globalThis.TabtopiaLogger.debug(`[DwellTime DEBUG] Navigation entries for ${page.url}:`, {
         hasNavigationEntry: !!navigationEntry,
         hasNextNavigationEntry: !!nextNavigationEntry,
         navigationTimestamp: navigationEntry ? navigationEntry.timestamp : null,
@@ -999,20 +999,20 @@ export const browserState = {
       if (navigationEntry && nextNavigationEntry) {
         // Standard dwell time calculation: time between this navigation and the next one
         const duration = nextNavigationEntry.timestamp - navigationEntry.timestamp;
-        console.log(`[DwellTime] Calculating standard duration: ${nextNavigationEntry.timestamp} - ${navigationEntry.timestamp} = ${duration}ms`);
+        globalThis.TabtopiaLogger.debug(`[DwellTime] Calculating standard duration: ${nextNavigationEntry.timestamp} - ${navigationEntry.timestamp} = ${duration}ms`);
 
         if (duration > 0) {
           dwellTimeMs = duration;
           dwellTimeSource = "next-navigation";
-          console.log(`[DwellTime] Standard calculation for ${page.url}: ${dwellTimeMs}ms (${formatDurationLog(dwellTimeMs)}) - from next navigation`);
+          globalThis.TabtopiaLogger.debug(`[DwellTime] Standard calculation for ${page.url}: ${dwellTimeMs}ms (${formatDurationLog(dwellTimeMs)}) - from next navigation`);
         } else {
-          console.log(`[DwellTime] Warning: Invalid standard duration (${duration}ms) - timestamps may be out of order`);
+          globalThis.TabtopiaLogger.debug(`[DwellTime] Warning: Invalid standard duration (${duration}ms) - timestamps may be out of order`);
         }
       } else if (navigationEntry) {
         // IMPROVED: Fallback dwell time calculation for the last navigation in a tab
         // Use either the session end time from page data, tab close time, or current time
         const endTime = page.sessionEndTime || Date.now();
-        console.log("[DwellTime] Fallback calculation inputs:", {
+        globalThis.TabtopiaLogger.debug("[DwellTime] Fallback calculation inputs:", {
           sessionEndTime: page.sessionEndTime,
           currentTime: Date.now(),
           endTimeUsed: endTime,
@@ -1022,7 +1022,7 @@ export const browserState = {
 
         dwellTimeMs = endTime - navigationEntry.timestamp;
         dwellTimeSource = "session-end";
-        console.log(`[DwellTime] Fallback calculation for ${page.url}: ${dwellTimeMs}ms (${formatDurationLog(dwellTimeMs)}) - from session end/current time`);
+        globalThis.TabtopiaLogger.debug(`[DwellTime] Fallback calculation for ${page.url}: ${dwellTimeMs}ms (${formatDurationLog(dwellTimeMs)}) - from session end/current time`);
 
         // Additional check: If we have tab activity logs for this tab, we might be able to get a more accurate dwell time
         if (visitTabId && this._store.tabActivityLog && this._store.tabActivityLog.has(visitTabId)) {
@@ -1046,11 +1046,11 @@ export const browserState = {
               // Only use this value if it's reasonable (positive and not excessive)
               if (activityDwellTimeMs > 0 && activityDwellTimeMs < 24 * 60 * 60 * 1000) {
                 // Success: We found a better dwell time estimate
-                console.log(`[DwellTime] Found better dwell time from activity log for ${page.url}: ${activityDwellTimeMs}ms (${formatDurationLog(activityDwellTimeMs)}) - from ${lastEvent.type} event`);
+                globalThis.TabtopiaLogger.debug(`[DwellTime] Found better dwell time from activity log for ${page.url}: ${activityDwellTimeMs}ms (${formatDurationLog(activityDwellTimeMs)}) - from ${lastEvent.type} event`);
                 dwellTimeMs = activityDwellTimeMs;
                 dwellTimeSource = "activity-log";
               } else {
-                console.log(`[DwellTime] Activity log calculation failed for ${page.url}: ${activityDwellTimeMs}ms - out of reasonable range`);
+                globalThis.TabtopiaLogger.debug(`[DwellTime] Activity log calculation failed for ${page.url}: ${activityDwellTimeMs}ms - out of reasonable range`);
               }
             }
           }
@@ -1162,7 +1162,7 @@ export const browserState = {
           pageDomain = new URL(page.url).hostname;
         }
       } catch (e) {
-        console.warn("Error extracting domain from URL:", e);
+        globalThis.TabtopiaLogger.warn("Error extracting domain from URL:", e);
       }
 
       // Apply minimum dwell time if calculated as zero or invalid
@@ -1171,11 +1171,11 @@ export const browserState = {
         // Set a minimum value of 5 seconds as fallback - better than zero
         dwellTimeMs = 5000;
         dwellTimeSource = "minimum-fallback";
-        console.log(`[DwellTime] Applied minimum fallback: ${oldValue} → ${dwellTimeMs}ms - for ${page.url}`);
+        globalThis.TabtopiaLogger.debug(`[DwellTime] Applied minimum fallback: ${oldValue} → ${dwellTimeMs}ms - for ${page.url}`);
       }
 
       // Final value for this page
-      console.log(`[DwellTime] Final value for ${page.url}: ${dwellTimeMs}ms (${formatDurationLog(dwellTimeMs)}) - source: ${dwellTimeSource}`);
+      globalThis.TabtopiaLogger.debug(`[DwellTime] Final value for ${page.url}: ${dwellTimeMs}ms (${formatDurationLog(dwellTimeMs)}) - source: ${dwellTimeSource}`);
 
       return {
         ...page,
@@ -1217,7 +1217,7 @@ export const browserState = {
     this._store.tabActivityLog.get(tabId).push(focusEvent);
 
     // For debugging
-    console.log(`Tab ${tabId} focus event recorded at ${new Date().toISOString()}`);
+    globalThis.TabtopiaLogger.debug(`Tab ${tabId} focus event recorded at ${new Date().toISOString()}`);
 
     // Persist to background script
     chrome.runtime.sendMessage({
@@ -1302,14 +1302,14 @@ export const browserState = {
     // Initialize with stored graph data
     browserState._store.graphData = graphData;
   } catch (error) {
-    console.error("Error initializing state:", error);
+    globalThis.TabtopiaLogger.error("Error initializing state:", error);
   }
 })();
 
 // Initialize message listener for dwell time updates
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.action === "dwellTimeUpdated") {
-    console.log("[DwellTime] Received dwellTimeUpdated message:", message);
+    globalThis.TabtopiaLogger.debug("[DwellTime] Received dwellTimeUpdated message:", message);
     browserState.dispatch({
       type: ActionTypes.DWELL_TIME_UPDATED,
       payload: {

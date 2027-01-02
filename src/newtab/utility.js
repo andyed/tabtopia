@@ -105,7 +105,7 @@ export function createLetterFavicon(url) {
     // Convert SVG to base64 data URL
     return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
   } catch (error) {
-    console.warn("Error creating letter favicon:", error);
+    globalThis.TabtopiaLogger.warn("Error creating letter favicon:", error);
     return DEFAULT_FAVICON;
   }
 }
@@ -151,7 +151,7 @@ export async function getFaviconUrl(url, preferredSize = 128) {
       }
     }
   } catch (error) {
-    console.warn("Error fetching tab favicon:", error);
+    globalThis.TabtopiaLogger.warn("Error fetching tab favicon:", error);
   }
 
   // Fallback 1: Try chrome.favicon API if available
@@ -177,7 +177,7 @@ export async function getFaviconUrl(url, preferredSize = 128) {
         });
       });
     } catch (error) {
-      console.warn("Error with chrome.favicon API:", error);
+      globalThis.TabtopiaLogger.warn("Error with chrome.favicon API:", error);
     }
   }
 
@@ -186,7 +186,7 @@ export async function getFaviconUrl(url, preferredSize = 128) {
   try {
     return getLocalFaviconUrl(url, preferredSize);
   } catch (error) {
-    console.warn("Error building local favicon URL:", error);
+    globalThis.TabtopiaLogger.warn("Error building local favicon URL:", error);
   }
 
   // Final fallback: Generate letter favicon

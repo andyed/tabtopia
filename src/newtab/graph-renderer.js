@@ -34,7 +34,7 @@ export function unhighlightAllGraphNodes(svgElement) {
 
 export function createForceGraph(container, nodes, links, session, viewMode = "time") {
     if (!container || !nodes || !links || !session || !window.d3) {
-        console.error("Missing dependencies or parameters for graph creation:", {
+        globalThis.TabtopiaLogger.error("Missing dependencies or parameters for graph creation:", {
             container: !!container,
             nodes: !!nodes,
             links: !!links,
@@ -46,7 +46,7 @@ export function createForceGraph(container, nodes, links, session, viewMode = "t
         return null;
     }
 
-    console.log("Creating force graph:", {
+    globalThis.TabtopiaLogger.debug("Creating force graph:", {
         sessionId: session.id,
         nodeCount: nodes.length,
         linkCount: links.length,
@@ -56,7 +56,7 @@ export function createForceGraph(container, nodes, links, session, viewMode = "t
     const width = container.clientWidth;
     const height = container.clientHeight || 400;
 
-    console.log("Graph dimensions:", { width, height });
+    globalThis.TabtopiaLogger.debug("Graph dimensions:", { width, height });
 
     container.innerHTML = "";
 
@@ -232,7 +232,7 @@ export function createForceGraph(container, nodes, links, session, viewMode = "t
                             pageItem.classList.add("flash-highlight");
                             setTimeout(() => pageItem.classList.remove("flash-highlight"), 1000);
                         } else {
-                            console.warn("Could not find page item for URL:", d.url);
+                            globalThis.TabtopiaLogger.warn("Could not find page item for URL:", d.url);
                         }
                         clickCount = 0;
                     }, 300);

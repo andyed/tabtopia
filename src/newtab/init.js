@@ -5,14 +5,14 @@ import { displayReadout, loadNanoSummariesFromStorage } from "./readout.js";
 let categorizedDataCache = null;
 
 export async function initializeApp() {
-    console.log("Initializing app...");
+    globalThis.TabtopiaLogger.debug("Initializing app...");
     
     // Load nano summaries from storage first
     await loadNanoSummariesFromStorage();
     
     // Only fetch the categorized tab data on load - this is necessary
     categorizedDataCache = await fetchCategorizedData();
-    console.log("Categorized data fetched:", categorizedDataCache);
+    globalThis.TabtopiaLogger.debug("Categorized data fetched:", categorizedDataCache);
     
     // Set up tab event listeners
     setupTabEventListeners();
@@ -25,7 +25,7 @@ export async function initializeApp() {
     
     // Add resize handler
     window.onresize = debounce(async () => {
-        console.log("Resizing treemap...");
+        globalThis.TabtopiaLogger.debug("Resizing treemap...");
         if (categorizedDataCache) {
             await drawTreemap(categorizedDataCache);
         }
@@ -33,7 +33,7 @@ export async function initializeApp() {
 
     // Optimize blur handler - don't fully reinitialize
     window.onblur = debounce(async () => {
-        console.log("Window lost focus, refreshing data only...");
+        globalThis.TabtopiaLogger.debug("Window lost focus, refreshing data only...");
         const freshData = await refreshData(categorizedDataCache); // More efficient refresh
         if (freshData) categorizedDataCache = freshData;
     }, 500);
@@ -53,10 +53,10 @@ function setupTabEventListeners() {
 
 // Handle tab removed events
 function handleTabRemoved(tabId, removeInfo) {
-    console.log("Tab removed:", tabId, removeInfo);
+    globalThis.TabtopiaLogger.debug("Tab removed:", tabId, removeInfo);
     
     if (!categorizedDataCache?.activeWindows) {
-        console.warn("No treemap data available");
+        globalThis.TabtopiaLogger.warn("No treemap data available");
         return;
     }
     
@@ -105,7 +105,7 @@ function handleTabRemoved(tabId, removeInfo) {
 
 // Handle tab created events
 function handleTabCreated(tab) {
-    console.log("Tab created:", tab);
+    globalThis.TabtopiaLogger.debug("Tab created:", tab);
     
     // This is less critical since the next refresh will catch new tabs,
     // but it can provide a more responsive experience
@@ -123,7 +123,7 @@ function handleTabUpdated(tabId, changeInfo, tab) {
     // Only respond to complete tab updates with title changes
     if (!changeInfo.title && !changeInfo.url) return;
     
-    console.log("Tab updated:", tabId, changeInfo);
+    globalThis.TabtopiaLogger.debug("Tab updated:", tabId, changeInfo);
     
     // Find and update the tab in our cache
     if (categorizedDataCache?.activeWindows) {
@@ -199,15 +199,15 @@ async function refreshData(existingData) {
         
         // Only redraw if the data has actually changed
         if (hasDataChanged(existingData, freshData)) {
-            console.log("Tab data changed, updating treemap");
+            globalThis.TabtopiaLogger.debug("Tab data changed, updating treemap");
             await drawTreemap(freshData);
             return freshData;
         } else {
-            console.log("No change in data detected");
+            globalThis.TabtopiaLogger.debug("No change in data detected");
             return existingData;
         }
     } catch (error) {
-        console.error("Error refreshing data:", error);
+        globalThis.TabtopiaLogger.error("Error refreshing data:", error);
         return existingData;
     }
 }
@@ -251,7 +251,7 @@ export async function fetchRecentBookmarks(count = 10) {
     try {
         const bookmarks = await chrome.bookmarks.getRecent(count);
         
-        console.log("Raw bookmark data:", bookmarks); // Debug raw data
+        globalThis.TabtopiaLogger.debug("Raw bookmark data:", bookmarks); // Debug raw data
         
         // Map bookmarks to ensure all required fields for display
         const enhancedBookmarks = bookmarks.map(bookmark => ({
@@ -267,11 +267,11 @@ export async function fetchRecentBookmarks(count = 10) {
             favIconUrl: bookmark.favIconUrl || (bookmark.url ? `chrome://favicon/size/16@1x/${bookmark.url}` : "")
         }));
         
-        console.log("Enhanced bookmark data:", enhancedBookmarks); // Debug enhanced data
+        globalThis.TabtopiaLogger.debug("Enhanced bookmark data:", enhancedBookmarks); // Debug enhanced data
         
         return enhancedBookmarks;
     } catch (error) {
-        console.error("Error fetching bookmarks:", error);
+        globalThis.TabtopiaLogger.error("Error fetching bookmarks:", error);
         return [];
     }
 }
@@ -284,7 +284,7 @@ export async function fetchRecentHistory(count = 10) {
             startTime: 0
         });
 
-        console.log("Raw history data:", historyItems); // Debug raw data
+        globalThis.TabtopiaLogger.debug("Raw history data:", historyItems); // Debug raw data
 
         // Map history items to ensure all required fields for display
         const enhancedHistory = historyItems.map(item => ({
@@ -299,11 +299,11 @@ export async function fetchRecentHistory(count = 10) {
             favIconUrl: item.favIconUrl || (item.url ? `chrome://favicon/size/16@1x/${item.url}` : "")
         }));
 
-        console.log("Enhanced history data:", enhancedHistory); // Debug enhanced data
+        globalThis.TabtopiaLogger.debug("Enhanced history data:", enhancedHistory); // Debug enhanced data
 
         return enhancedHistory;
     } catch (error) {
-        console.error("Error fetching history:", error);
+        globalThis.TabtopiaLogger.error("Error fetching history:", error);
         return [];
     }
 }
@@ -320,7 +320,7 @@ function ensureMinimumCells(data, bookmarks) {
 
 function getRandomBookmarks(bookmarks, count) {
     const shuffled = bookmarks.sort(() => 0.5 - Math.random());
-    console.log("Picking random bookmarks", bookmarks);
+    globalThis.TabtopiaLogger.debug("Picking random bookmarks", bookmarks);
     return shuffled.slice(0, count);
 }
 
@@ -374,7 +374,7 @@ async function fetchCategorizedData() {
         
         return categorizedData;
     } catch (error) {
-        console.error("Error fetching browser data:", error);
+        globalThis.TabtopiaLogger.error("Error fetching browser data:", error);
         // Return fallback data structure with empty windows array
         return { activeWindows: [] };
     }

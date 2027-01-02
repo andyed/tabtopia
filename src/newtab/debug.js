@@ -23,15 +23,15 @@ window.getSummarizerStatus = function() {
 };
 
 window.resetSummarizerCrashCounter = function() {
-    console.log("Mock resetSummarizerCrashCounter called");
+    globalThis.TabtopiaLogger.debug("Mock resetSummarizerCrashCounter called");
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-    console.log("Debug UI initializing...");
+    globalThis.TabtopiaLogger.debug("Debug UI initializing...");
     
     // Check if we're running in the Chrome extension context
     if (typeof chrome === "undefined" || !chrome.runtime) {
-        console.error("❌ Debug page opened outside Chrome extension context");
+        globalThis.TabtopiaLogger.error("❌ Debug page opened outside Chrome extension context");
         document.body.innerHTML = `
             <div style="padding: 40px; text-align: center; font-family: Arial, sans-serif;">
                 <h1 style="color: #e74c3c;">⚠️ Chrome Extension Context Required</h1>
@@ -56,12 +56,12 @@ document.addEventListener("DOMContentLoaded", () => {
     
     // Force browserState init check
     setTimeout(async () => {
-        console.log("Checking browserState initialization...");
+        globalThis.TabtopiaLogger.debug("Checking browserState initialization...");
         if (window.browserState) {
-            console.log("browserState is available, loading initial data");
+            globalThis.TabtopiaLogger.debug("browserState is available, loading initial data");
             try {
                 const state = await window.browserState.getState();
-                console.log("Initial state loaded:", state ? "success" : "empty");
+                globalThis.TabtopiaLogger.debug("Initial state loaded:", state ? "success" : "empty");
                 if (state) {
                     // Force reload of all data sections
                     loadHistoryData();
@@ -71,10 +71,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     loadLocalStorageData();
                 }
             } catch (err) {
-                console.error("Failed to get initial state:", err);
+                globalThis.TabtopiaLogger.error("Failed to get initial state:", err);
             }
         } else {
-            console.error("browserState not available after initialization");
+            globalThis.TabtopiaLogger.error("browserState not available after initialization");
         }
     }, 1000); // Wait 1 second after page load
     
@@ -88,11 +88,11 @@ document.addEventListener("DOMContentLoaded", () => {
         refreshButton.style.marginLeft = "auto";
         refreshButton.style.marginRight = "10px";
         refreshButton.addEventListener("click", async () => {
-            console.log("Manually refreshing all debug data...");
+            globalThis.TabtopiaLogger.debug("Manually refreshing all debug data...");
             if (window.browserState && window.browserState.refreshState) {
                 try {
                     await window.browserState.refreshState();
-                    console.log("State refreshed, reloading all data tabs...");
+                    globalThis.TabtopiaLogger.debug("State refreshed, reloading all data tabs...");
                     // Reload all data sections
                     loadHistoryData();
                     loadRelationshipData();
@@ -108,11 +108,11 @@ document.addEventListener("DOMContentLoaded", () => {
                         refreshButton.classList.remove("refreshing");
                     }, 500);
                 } catch (error) {
-                    console.error("Error refreshing data:", error);
+                    globalThis.TabtopiaLogger.error("Error refreshing data:", error);
                     alert("Error refreshing data: " + error.message);
                 }
             } else {
-                console.error("browserState or refreshState method not available");
+                globalThis.TabtopiaLogger.error("browserState or refreshState method not available");
                 alert("Cannot refresh: browserState not initialized");
             }
         });
@@ -289,7 +289,7 @@ function loadTabData(tabId) {
                 break;
         }
     } catch (error) {
-        console.error(`Error loading data for tab ${tabId}:`, error);
+        globalThis.TabtopiaLogger.error(`Error loading data for tab ${tabId}:`, error);
     } finally {
         showLoadingIndicator(loadingIndicator, false);
     }
@@ -356,10 +356,10 @@ async function loadHistoryData() {
         
         // Get state from browserState
         const state = await window.browserState.getState();
-        console.log("Retrieved state for history:", state);
-        console.log("tabHistory data:", state.tabHistory);
-        console.log("tabHistory type:", typeof state.tabHistory);
-        console.log("tabHistory length/size:", Array.isArray(state.tabHistory) ? state.tabHistory.length : state.tabHistory?.size || "unknown");
+        globalThis.TabtopiaLogger.debug("Retrieved state for history:", state);
+        globalThis.TabtopiaLogger.debug("tabHistory data:", state.tabHistory);
+        globalThis.TabtopiaLogger.debug("tabHistory type:", typeof state.tabHistory);
+        globalThis.TabtopiaLogger.debug("tabHistory length/size:", Array.isArray(state.tabHistory) ? state.tabHistory.length : state.tabHistory?.size || "unknown");
         const tabHistory = state.tabHistory;
         
         if (!tabHistory || (Array.isArray(tabHistory) && tabHistory.length === 0) || 
@@ -373,11 +373,11 @@ async function loadHistoryData() {
         const historyEntries = [];
         let totalEntries = 0;
         
-        console.log("Processing tabHistory...");
+        globalThis.TabtopiaLogger.debug("Processing tabHistory...");
         
         // Handle both Map and Array formats
         if (tabHistory instanceof Map) {
-            console.log("Processing as Map format");
+            globalThis.TabtopiaLogger.debug("Processing as Map format");
             // Process as Map (original format)
             for (const [tabId, entries] of tabHistory.entries()) {
                 totalEntries += entries.length;
@@ -389,20 +389,20 @@ async function loadHistoryData() {
                 });
             }
         } else if (Array.isArray(tabHistory)) {
-            console.log("Processing as Array format");
+            globalThis.TabtopiaLogger.debug("Processing as Array format");
             // Process as Array (format from background script)
             totalEntries = tabHistory.length;
             tabHistory.forEach(entry => {
                 historyEntries.push(entry);
             });
         } else {
-            console.error("Unknown tabHistory format:", tabHistory);
+            globalThis.TabtopiaLogger.error("Unknown tabHistory format:", tabHistory);
             historyContainer.innerHTML = "<div class=\"error\">Error: Unknown tabHistory format</div>";
             return;
         }
         
-        console.log("Processed history entries:", historyEntries.length);
-        console.log("Sample entry:", historyEntries[0]);
+        globalThis.TabtopiaLogger.debug("Processed history entries:", historyEntries.length);
+        globalThis.TabtopiaLogger.debug("Sample entry:", historyEntries[0]);
         
         // Sort by timestamp (descending)
         historyEntries.sort((a, b) => b.timestamp - a.timestamp);
@@ -411,26 +411,26 @@ async function loadHistoryData() {
         updateHistoryStats(historyEntries.length, totalEntries);
         
         // Render history entries
-        console.log("Rendering history entries...");
+        globalThis.TabtopiaLogger.debug("Rendering history entries...");
         historyContainer.innerHTML = "";
-        console.log("History container element:", historyContainer);
-        console.log("History container innerHTML cleared");
+        globalThis.TabtopiaLogger.debug("History container element:", historyContainer);
+        globalThis.TabtopiaLogger.debug("History container innerHTML cleared");
         
         historyEntries.forEach((entry, index) => {
-            console.log(`Creating element for entry ${index}:`, entry);
+            globalThis.TabtopiaLogger.debug(`Creating element for entry ${index}:`, entry);
             const entryElement = createHistoryEntryElement(entry);
             historyContainer.appendChild(entryElement);
         });
         
-        console.log("Finished rendering history entries");
-        console.log("Final container innerHTML length:", historyContainer.innerHTML.length);
+        globalThis.TabtopiaLogger.debug("Finished rendering history entries");
+        globalThis.TabtopiaLogger.debug("Final container innerHTML length:", historyContainer.innerHTML.length);
         
         // Add filter counts
         document.getElementById("history-total-count").textContent = historyEntries.length;
         document.getElementById("history-filtered-count").textContent = historyEntries.length;
         
     } catch (error) {
-        console.error("Error loading browsing history:", error);
+        globalThis.TabtopiaLogger.error("Error loading browsing history:", error);
         historyContainer.innerHTML = `<div class="error">Error loading history: ${error.message}</div>`;
     }
 }
@@ -442,7 +442,7 @@ async function loadHistoryData() {
  */
 function updateHistoryStats(visibleEntries, totalEntries = visibleEntries) {
     // If we add stats display elements later, update them here
-    console.log(`History stats: ${visibleEntries} visible of ${totalEntries} total`);
+    globalThis.TabtopiaLogger.debug(`History stats: ${visibleEntries} visible of ${totalEntries} total`);
 }
 
 /**
@@ -785,7 +785,7 @@ async function loadRelationshipData() {
         }
         
         const state = await window.browserState.getState();
-        console.log("Retrieved state for relationships:", state);
+        globalThis.TabtopiaLogger.debug("Retrieved state for relationships:", state);
         const tabRelationships = state.tabRelationships;
         
         if (!tabRelationships || 
@@ -813,7 +813,7 @@ async function loadRelationshipData() {
                 relationshipEntries.push(entry);
             });
         } else {
-            console.error("Unknown tabRelationships format:", tabRelationships);
+            globalThis.TabtopiaLogger.error("Unknown tabRelationships format:", tabRelationships);
             relationshipContainer.innerHTML = "<div class=\"error\">Error: Unknown relationship format</div>";
             return;
         }
@@ -834,7 +834,7 @@ async function loadRelationshipData() {
         });
         
     } catch (error) {
-        console.error("Error loading tab relationships:", error);
+        globalThis.TabtopiaLogger.error("Error loading tab relationships:", error);
         relationshipContainer.innerHTML = `<div class="error">Error loading relationships: ${error.message}</div>`;
     }
 }
@@ -1007,7 +1007,7 @@ async function loadRelationshipsForGraph() {
         createRelationshipGraph(graphContainer, tabRelationships);
         
     } catch (error) {
-        console.error("Error loading graph data:", error);
+        globalThis.TabtopiaLogger.error("Error loading graph data:", error);
         graphContainer.innerHTML = `Error loading graph data: ${error.message}`;
     }
 }
@@ -1195,10 +1195,10 @@ async function loadGraphSummaries() {
         }
         
         const state = await window.browserState.getState();
-        console.log("Retrieved state for graph summaries:", state);
-        console.log("graphData object:", state.graphData);
-        console.log("graphData type:", typeof state.graphData);
-        console.log("graphData keys:", state.graphData ? Object.keys(state.graphData) : "null");
+        globalThis.TabtopiaLogger.debug("Retrieved state for graph summaries:", state);
+        globalThis.TabtopiaLogger.debug("graphData object:", state.graphData);
+        globalThis.TabtopiaLogger.debug("graphData type:", typeof state.graphData);
+        globalThis.TabtopiaLogger.debug("graphData keys:", state.graphData ? Object.keys(state.graphData) : "null");
         const graphData = state.graphData?.summaries;
         
         if (!graphData || Object.keys(graphData).length === 0) {
@@ -1239,7 +1239,7 @@ async function loadGraphSummaries() {
         }
         
     } catch (error) {
-        console.error("Error loading graph summaries:", error);
+        globalThis.TabtopiaLogger.error("Error loading graph summaries:", error);
         container.innerHTML = `<div class="error">Error loading graph summaries: ${error.message}</div>`;
     }
 }
@@ -1260,8 +1260,8 @@ async function loadGraphEdges() {
         }
         
         const state = await window.browserState.getState();
-        console.log("Retrieved state for graph edges:", state);
-        console.log("graphData for edges:", state.graphData);
+        globalThis.TabtopiaLogger.debug("Retrieved state for graph edges:", state);
+        globalThis.TabtopiaLogger.debug("graphData for edges:", state.graphData);
         const graphData = state.graphData?.customEdges || (state.graphData && Array.isArray(state.graphData.edges) ? state.graphData.edges : []);
         
         if (!graphData || graphData.length === 0) {
@@ -1310,7 +1310,7 @@ async function loadGraphEdges() {
         });
         
     } catch (error) {
-        console.error("Error loading graph edges:", error);
+        globalThis.TabtopiaLogger.error("Error loading graph edges:", error);
         container.innerHTML = `<div class="error">Error loading graph edges: ${error.message}</div>`;
     }
 }
@@ -1331,8 +1331,8 @@ async function loadGraphPositions() {
         }
         
         const state = await window.browserState.getState();
-        console.log("Retrieved state for graph positions:", state);
-        console.log("graphData for positions:", state.graphData);
+        globalThis.TabtopiaLogger.debug("Retrieved state for graph positions:", state);
+        globalThis.TabtopiaLogger.debug("graphData for positions:", state.graphData);
         const graphData = state.graphData?.nodePositions || (state.graphData && state.graphData.positions ? state.graphData.positions : {});
         
         if (!graphData || Object.keys(graphData).length === 0) {
@@ -1376,7 +1376,7 @@ async function loadGraphPositions() {
         }
         
     } catch (error) {
-        console.error("Error loading node positions:", error);
+        globalThis.TabtopiaLogger.error("Error loading node positions:", error);
         container.innerHTML = `<div class="error">Error loading node positions: ${error.message}</div>`;
     }
 }
@@ -1410,7 +1410,7 @@ function exportGraphData() {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
     }).catch(error => {
-        console.error("Error exporting graph data:", error);
+        globalThis.TabtopiaLogger.error("Error exporting graph data:", error);
         alert("Failed to export graph data: " + error.message);
     });
 }
@@ -1465,7 +1465,7 @@ async function loadActivityData() {
         }
         
         const state = await window.browserState.getState();
-        console.log("Retrieved state for activity:", state);
+        globalThis.TabtopiaLogger.debug("Retrieved state for activity:", state);
         const tabActivityLog = state.tabActivityLog;
         
         if (!tabActivityLog || 
@@ -1478,27 +1478,27 @@ async function loadActivityData() {
         // Process activity log into an array
         const activityEntries = [];
         
-        console.log("Processing tabActivityLog:", tabActivityLog);
-        console.log("tabActivityLog type:", typeof tabActivityLog);
-        console.log("tabActivityLog is Array:", Array.isArray(tabActivityLog));
-        console.log("tabActivityLog is Map:", tabActivityLog instanceof Map);
+        globalThis.TabtopiaLogger.debug("Processing tabActivityLog:", tabActivityLog);
+        globalThis.TabtopiaLogger.debug("tabActivityLog type:", typeof tabActivityLog);
+        globalThis.TabtopiaLogger.debug("tabActivityLog is Array:", Array.isArray(tabActivityLog));
+        globalThis.TabtopiaLogger.debug("tabActivityLog is Map:", tabActivityLog instanceof Map);
         
         // Handle both Map and Array formats
         if (tabActivityLog instanceof Map) {
-            console.log("Processing as Map format");
+            globalThis.TabtopiaLogger.debug("Processing as Map format");
             // Process as Map (original format)
             for (const [tabId, activities] of tabActivityLog.entries()) {
-                console.log(`Processing tab ${tabId}:`, activities);
+                globalThis.TabtopiaLogger.debug(`Processing tab ${tabId}:`, activities);
                 if (Array.isArray(activities)) {
                     activities.forEach(activity => {
-                        console.log("Activity from array:", activity);
+                        globalThis.TabtopiaLogger.debug("Activity from array:", activity);
                         activityEntries.push({
                             tabId,
                             ...activity
                         });
                     });
                 } else if (typeof activities === "object" && activities !== null) {
-                    console.log("Activity from object:", activities);
+                    globalThis.TabtopiaLogger.debug("Activity from object:", activities);
                     activityEntries.push({
                         tabId,
                         ...activities
@@ -1506,35 +1506,35 @@ async function loadActivityData() {
                 }
             }
         } else if (Array.isArray(tabActivityLog)) {
-            console.log("Processing as Array format");
+            globalThis.TabtopiaLogger.debug("Processing as Array format");
             // Process as Array (format from background script)
             tabActivityLog.forEach((entry, index) => {
-                console.log(`Activity entry ${index}:`, entry);
+                globalThis.TabtopiaLogger.debug(`Activity entry ${index}:`, entry);
                 activityEntries.push(entry);
             });
         } else {
-            console.error("Unknown tabActivityLog format:", tabActivityLog);
+            globalThis.TabtopiaLogger.error("Unknown tabActivityLog format:", tabActivityLog);
             activityContainer.innerHTML = "<div class=\"error\">Error: Unknown activity log format</div>";
             return;
         }
         
-        console.log("Processed activity entries:", activityEntries);
-        console.log("Sample activity entry:", activityEntries[0]);
+        globalThis.TabtopiaLogger.debug("Processed activity entries:", activityEntries);
+        globalThis.TabtopiaLogger.debug("Sample activity entry:", activityEntries[0]);
         
         // Sort by timestamp (descending)
         activityEntries.sort((a, b) => b.timestamp - a.timestamp);
         
         // Render activity entries
-        console.log("Rendering activity entries...");
+        globalThis.TabtopiaLogger.debug("Rendering activity entries...");
         activityContainer.innerHTML = "";
         activityEntries.forEach((entry, index) => {
-            console.log(`Creating element for activity ${index}:`, entry);
+            globalThis.TabtopiaLogger.debug(`Creating element for activity ${index}:`, entry);
             const entryElement = createActivityElement(entry);
             activityContainer.appendChild(entryElement);
         });
         
     } catch (error) {
-        console.error("Error loading activity log:", error);
+        globalThis.TabtopiaLogger.error("Error loading activity log:", error);
         activityContainer.innerHTML = `<div class="error">Error loading activity log: ${error.message}</div>`;
     }
 }
@@ -1545,8 +1545,8 @@ async function loadActivityData() {
  * @returns {HTMLElement} - The entry element
  */
 function createActivityElement(activity) {
-    console.log("Creating activity element for:", activity);
-    console.log("Activity properties:", Object.keys(activity));
+    globalThis.TabtopiaLogger.debug("Creating activity element for:", activity);
+    globalThis.TabtopiaLogger.debug("Activity properties:", Object.keys(activity));
     
     const itemElement = document.createElement("div");
     itemElement.className = "storage-item";
@@ -1739,7 +1739,7 @@ function loadLocalStorageData() {
                 const itemElement = createStorageItemElement(key, value, size);
                 storageItems.appendChild(itemElement);
             } catch (e) {
-                console.error(`Error processing key: ${key}`, e);
+                globalThis.TabtopiaLogger.error(`Error processing key: ${key}`, e);
             }
         });
         
@@ -1757,7 +1757,7 @@ function loadLocalStorageData() {
         }
         
     } catch (e) {
-        console.error("Error loading localStorage data", e);
+        globalThis.TabtopiaLogger.error("Error loading localStorage data", e);
         storageItems.innerHTML = `<div class="storage-item"><div class="storage-value">Error accessing localStorage: ${e.message}</div></div>`;
     }
 }
@@ -1877,7 +1877,7 @@ function exportLocalStorageAsJson() {
         }, 0);
         
     } catch (e) {
-        console.error("Error exporting localStorage data", e);
+        globalThis.TabtopiaLogger.error("Error exporting localStorage data", e);
         alert(`Error exporting data: ${e.message}`);
     }
 }
@@ -1893,7 +1893,7 @@ function clearAllStorage() {
                 loadLocalStorageData();
                 alert("All localStorage data has been cleared.");
             } catch (e) {
-                console.error("Error clearing localStorage", e);
+                globalThis.TabtopiaLogger.error("Error clearing localStorage", e);
                 alert(`Error clearing data: ${e.message}`);
             }
         }
@@ -1964,7 +1964,7 @@ async function loadNanoSummariesData() {
         document.getElementById("nano-summaries-filtered-count").textContent = summaryEntries.length;
         
     } catch (error) {
-        console.error("Error loading nano summaries:", error);
+        globalThis.TabtopiaLogger.error("Error loading nano summaries:", error);
         container.innerHTML = `<div class="error">Error loading nano summaries: ${error.message}</div>`;
     }
 }
@@ -2066,9 +2066,9 @@ async function deleteNanoSummary(url) {
             // Reload the data
             loadNanoSummariesData();
             
-            console.log(`Deleted nano summary for ${url}`);
+            globalThis.TabtopiaLogger.debug(`Deleted nano summary for ${url}`);
         } catch (error) {
-            console.error("Error deleting nano summary:", error);
+            globalThis.TabtopiaLogger.error("Error deleting nano summary:", error);
             alert("Error deleting summary: " + error.message);
         }
     }
@@ -2084,7 +2084,7 @@ async function clearNanoSummariesData() {
             loadNanoSummariesData();
             alert("All nano summaries cleared successfully");
         } catch (error) {
-            console.error("Error clearing nano summaries:", error);
+            globalThis.TabtopiaLogger.error("Error clearing nano summaries:", error);
             alert("Error clearing summaries: " + error.message);
         }
     }
@@ -2118,7 +2118,7 @@ function filterNanoSummariesItems() {
  * @param {number} count - Number of summaries
  */
 function updateNanoSummariesStats(count) {
-    console.log(`Nano summaries stats: ${count} summaries`);
+    globalThis.TabtopiaLogger.debug(`Nano summaries stats: ${count} summaries`);
 }
 
 /**
@@ -2141,7 +2141,7 @@ function clearSummaryQueueFromDebug() {
 function processSummaryQueueFromDebug() {
     if (typeof window.processSummaryQueue === "function") {
         window.processSummaryQueue().catch(error => {
-            console.error("Error processing queue:", error);
+            globalThis.TabtopiaLogger.error("Error processing queue:", error);
             alert("Error processing queue: " + error.message);
         });
         alert("Queue processing started");
@@ -2237,7 +2237,7 @@ function updateQueueStatus() {
             }
         }
     } catch (error) {
-        console.error("Error updating queue status:", error);
+        globalThis.TabtopiaLogger.error("Error updating queue status:", error);
     }
 }
 
@@ -2266,7 +2266,7 @@ function updateAllSummaryStats() {
                     largestKey = key;
                 }
             } catch (e) {
-                console.error(`Error processing key: ${key}`, e);
+                globalThis.TabtopiaLogger.error(`Error processing key: ${key}`, e);
             }
         });
         
@@ -2282,7 +2282,7 @@ function updateAllSummaryStats() {
             document.getElementById("install-date").textContent = "Error parsing date";
         }
     } catch (e) {
-        console.error("Error updating localStorage stats:", e);
+        globalThis.TabtopiaLogger.error("Error updating localStorage stats:", e);
     }
     
     // Update queue and summarizer status

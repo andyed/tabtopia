@@ -22,7 +22,7 @@ let debugToolsPromise = new Promise(resolve => {
   // Add timeout to avoid hanging forever
   setTimeout(() => {
     if (!debugTools) {
-      console.warn("Debug tools not available within timeout period");
+      globalThis.TabtopiaLogger.warn("Debug tools not available within timeout period");
       resolve(null);
     }
   }, 2000);
@@ -38,11 +38,11 @@ debugToolsPromise.then(tools => {
       clearAllHeroImages: () => tools.clearAllHeroImages()
     };
     
-    console.log("%c🛠️ Hero Image Debug Tools Ready", "color: green; font-weight: bold");
-    console.log("%cAvailable commands:", "font-weight: bold");
-    console.log("%c- tabtopiaConsoleDebug.forceExtractHeroImages()", "color: blue");
-    console.log("%c- tabtopiaConsoleDebug.viewStoredHeroImages()", "color: blue");
-    console.log("%c- tabtopiaConsoleDebug.clearAllHeroImages()", "color: blue");
+    globalThis.TabtopiaLogger.debug("%c🛠️ Hero Image Debug Tools Ready", "color: green; font-weight: bold");
+    globalThis.TabtopiaLogger.debug("%cAvailable commands:", "font-weight: bold");
+    globalThis.TabtopiaLogger.debug("%c- tabtopiaConsoleDebug.forceExtractHeroImages()", "color: blue");
+    globalThis.TabtopiaLogger.debug("%c- tabtopiaConsoleDebug.viewStoredHeroImages()", "color: blue");
+    globalThis.TabtopiaLogger.debug("%c- tabtopiaConsoleDebug.clearAllHeroImages()", "color: blue");
   }
 });
 
@@ -65,7 +65,7 @@ export async function forceExtractHeroImages(debug = true) {
     return { success: false, error: "No active tab found" };
   }
   
-  console.log(`📸 Forcing hero image extraction for: ${tab.url}`);
+  globalThis.TabtopiaLogger.debug(`📸 Forcing hero image extraction for: ${tab.url}`);
   
   // Send message to content script to extract images
   try {
@@ -76,7 +76,6 @@ export async function forceExtractHeroImages(debug = true) {
         func: () => {
           // Temporary override for debugging
           window.__heroImageDebug = true;
-          console.log("🔍 Hero image debug mode activated");
         }
       });
     }
@@ -88,7 +87,7 @@ export async function forceExtractHeroImages(debug = true) {
     
     // Log the results
     if (response && response.images) {
-      console.log(`📸 Hero images found (${response.images.length}):`, response.images);
+      globalThis.TabtopiaLogger.debug(`📸 Hero images found (${response.images.length}):`, response.images);
     }
     
     return { 
@@ -97,7 +96,7 @@ export async function forceExtractHeroImages(debug = true) {
       response 
     };
   } catch (error) {
-    console.error("Error forcing hero image extraction:", error);
+    globalThis.TabtopiaLogger.error("Error forcing hero image extraction:", error);
     return { 
       success: false, 
       url: tab.url,
