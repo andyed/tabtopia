@@ -41,10 +41,9 @@ and unzip it, or clone this repository to try the current development source.
 an agent, or a local server. Review [site access](#hero-images-and-site-access)
 if you want page imagery and content extraction across the sites you visit.
 
-The latest published release is **v1.4.0**. This README describes the current
-development source, including Trails and newer prediction experiments; release
-builds can differ. Check the release notes for what a download includes. After
-updating an unpacked extension, click **Reload** in `chrome://extensions/`.
+The latest published release is **v1.4.1**. This README describes the current
+development source, which can move ahead of it; check the
+[changelog](CHANGELOG.md) for what a download includes. After updating an unpacked extension, click **Reload** in `chrome://extensions/`.
 
 ### Try it
 
@@ -58,6 +57,11 @@ updating an unpacked extension, click **Reload** in `chrome://extensions/`.
   gains visual reminders of the pages you spent time with.
 
 ### Search syntax
+
+![Tabtopia search for recently visited tide pages, with the list of search filters open](assets/screenshots/search.png)
+
+*Search in the development build, with synthetic pages. Typing `:` lists the filters;
+the timeline shows when each match was visited.*
 
 | Type | To find |
 |---|---|
@@ -98,7 +102,7 @@ remain visible; selecting a page pins its details while you explore.*
 
 Trails supports zoom, pan, and **Fit**. Focus the timeline and use Left/Right,
 +/−, or Home. Hover previews; selection stays pinned; Escape clears it.
-**Open page**, **Go to tab**, and **Switch to window** are explicit actions.
+**Switch to window** is an explicit action in the details panel.
 Windows show the current membership of tabs; historical visits without window
 evidence appear in a separate history lane.
 

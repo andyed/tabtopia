@@ -126,7 +126,7 @@ steps. A successful local build is not evidence of a published release.
 
 ## Documentation screenshots
 
-The README's Home and Trails screenshots show the development renderer with
+The README's Home, Search and Trails screenshots show the development renderer with
 synthetic data, not a user's browser history. Home's example destinations are
 presentation fixtures, not measured prediction outcomes. Refresh these images
 when the interface changes and preserve that distinction in their captions.

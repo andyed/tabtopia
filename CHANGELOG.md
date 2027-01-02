@@ -6,6 +6,43 @@ Tabtopia ships as a release archive loaded through
 `chrome://extensions` → *Load unpacked*. It is not currently distributed
 through the Chrome Web Store.
 
+## [1.4.1] — 2027-01-01
+
+### Added
+
+- **Search filters:** `title:`, `site:`, `url:`, `is:open`, `is:starred`, `last:`,
+  `after:`, `before:`, exact phrases in quotes, and `-` to exclude. Typing `:` or
+  a prefix lists what can follow it.
+- **Search timeline** above the results, showing when each matching page was
+  visited.
+- **Trails** replaces Graph: visits over a day, week or month, grouped by window
+  or activity, with zoom and pan.
+- **Frequent destinations** in the Home header, with a chooser for tabs already
+  open.
+- **Image gallery** for browsing collected page images.
+- **Likely next:** a learned next-tab prediction in the address bar (`tt`) and on
+  Home. It is experimental, and on by default only for unpacked installs. Turn it
+  off in **Options → Predict likely tabs**.
+
+### Changed
+
+- Removing pages from Chrome history also removes them from Tabtopia's own
+  navigation and activity records.
+- Diagnostic logging is off by default on every page, so titles and addresses no
+  longer reach the console unless you turn it on.
+- Home no longer shows the Threads panel. Mobile bookmarks say "Opened on
+  desktop" only when that was recorded.
+- Supplemental archive, GitHub-star and Techmeme sources no longer fetch anything
+  in public builds.
+
+### Fixed
+
+- The treemap no longer flashes while loading.
+- Study data is trimmed when extension storage runs low.
+- Expanded details stay open when Home refreshes.
+- Long-tailed letters are no longer cut off in search result titles.
+- The MCP companion matches complete tab addresses, including fragments.
+
 ## [1.4.0] — 2026-08-22
 
 The behavior-aware Home release: Tabtopia now recognizes the shape of the
